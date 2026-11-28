@@ -27,6 +27,8 @@ export interface Attribution {
   quantiteVendue: number;
   avertissements: number;
   statut: StatutAttribution;
+  /** true : recréé automatiquement le 1er du mois suivant ; false : ce mois seulement */
+  renouvelable: boolean;
 }
 
 export interface VenteSensible {
@@ -47,7 +49,7 @@ export interface VenteSensible {
 /** Les pharmacies appartiennent au pharmacie-service : ici seulement de quoi les afficher */
 export interface Pharmacie { id: number; nom: string; ville: string; }
 
-export interface LotRequest { medicamentId: number; mois: string; quantite: number; pharmacieIds: number[]; }
+export interface LotRequest { medicamentId: number; mois: string; quantite: number; pharmacieIds: number[]; renouvelable: boolean; }
 export interface ResultatLot { creees: Attribution[]; ignorees: number[]; }
 
 export type EtatDisponibilite = 'DISPONIBLE' | 'BIENTOT_EPUISE' | 'INDISPONIBLE';

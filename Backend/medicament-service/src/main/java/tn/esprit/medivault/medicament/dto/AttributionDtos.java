@@ -20,14 +20,17 @@ public final class AttributionDtos {
             @NotBlank(message = "La pharmacie est obligatoire") String pharmacieId,
             @NotNull(message = "Le médicament est obligatoire") Long medicamentId,
             @NotNull(message = "Le mois est obligatoire") YearMonth mois,
-            @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee) {
+            @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
+            // true : recréé automatiquement chaque mois ; absent ou false : seulement pour ce mois
+            Boolean renouvelable) {
     }
 
-    // Modifier un quota existant : seuls la quantité et le statut peuvent changer
-    // (pharmacie, médicament et mois sont l'identité du quota).
+    // Modifier un quota existant : la quantité, le statut et le renouvellement peuvent changer
+    // (pharmacie, médicament et mois sont l'identité du quota). Un champ absent ne change pas.
     public record Modification(
             @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
-            StatutAttribution statut) {
+            StatutAttribution statut,
+            Boolean renouvelable) {
     }
 
     // Donner le même quota à plusieurs pharmacies d'un coup
@@ -35,7 +38,8 @@ public final class AttributionDtos {
             @NotNull(message = "Le médicament est obligatoire") Long medicamentId,
             @NotNull(message = "Le mois est obligatoire") YearMonth mois,
             @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
-            @NotEmpty(message = "Choisissez au moins une pharmacie") List<@NotBlank String> pharmacieIds) {
+            @NotEmpty(message = "Choisissez au moins une pharmacie") List<@NotBlank String> pharmacieIds,
+            Boolean renouvelable) {
     }
 
     public record ResultatLot(int crees, int ignores, List<Reponse> attributions, List<String> pharmaciesIgnorees) {
@@ -43,11 +47,12 @@ public final class AttributionDtos {
 
     public record Reponse(Long id, String pharmacieId, Long medicamentId, String medicamentNom, YearMonth mois,
                           int quantiteAttribuee, int quantiteVendue, int reste, int avertissements,
-                          StatutAttribution statut) {
+                          StatutAttribution statut, boolean renouvelable) {
 
         public static Reponse de(Attribution a) {
             return new Reponse(a.getId(), a.getPharmacieId(), a.getMedicament().getId(), a.getMedicament().getNomCommercial(),
-                    a.getMois(), a.getQuantiteAttribuee(), a.getQuantiteVendue(), a.reste(), a.getAvertissements(), a.getStatut());
+                    a.getMois(), a.getQuantiteAttribuee(), a.getQuantiteVendue(), a.reste(), a.getAvertissements(), a.getStatut(),
+                    a.isRenouvelable());
         }
     }
 
@@ -62,7 +67,10 @@ public final class AttributionDtos {
     }
 
     // RG4 : résultat du passage au nouveau mois
-    public record Renouvellement(YearMonth moisBilan, YearMonth moisNouveau, int crees, int dejaExistants, List<Bilan> bilans) {
+    //   crees : quotas renouvelables recréés ; dejaExistants : déjà présents pour le nouveau mois ;
+    //   nonRenouvelables : quotas ponctuels, non recréés (choix de l'administrateur)
+    public record Renouvellement(YearMonth moisBilan, YearMonth moisNouveau, int crees, int dejaExistants,
+                                 int nonRenouvelables, List<Bilan> bilans) {
     }
 
     public enum Etat {

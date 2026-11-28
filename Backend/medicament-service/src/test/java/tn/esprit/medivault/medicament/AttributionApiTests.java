@@ -35,10 +35,35 @@ class AttributionApiTests extends ApiTestBase {
                 .andExpect(jsonPath("$.quantiteVendue").value(0))
                 .andExpect(jsonPath("$.reste").value(50))
                 .andExpect(jsonPath("$.avertissements").value(0))
-                .andExpect(jsonPath("$.statut").value("ACTIVE"));
+                .andExpect(jsonPath("$.statut").value("ACTIVE"))
+                .andExpect(jsonPath("$.renouvelable").value(false));   // par défaut : quota ponctuel
 
         Long id = attributions.findAll().get(0).getId();
         mvc.perform(get("/api/attributions/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.quantiteAttribuee").value(50));
+    }
+
+    // L'administrateur choisit à l'ajout si le quota revient chaque mois, et peut changer d'avis ensuite
+    @Test
+    void choixDuRenouvellement() throws Exception {
+        MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
+        mvc.perform(post("/api/attributions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"pharmacieId":"1","medicamentId":%d,"mois":"2026-11","quantiteAttribuee":50,"renouvelable":true}""".formatted(m.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.renouvelable").value(true));
+        Long id = attributions.findAll().get(0).getId();
+        mvc.perform(put("/api/attributions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"quantiteAttribuee":50,"renouvelable":false}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.renouvelable").value(false));
+        // sans le champ, le choix ne change pas
+        mvc.perform(put("/api/attributions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"quantiteAttribuee":60}"""))
+                .andExpect(jsonPath("$.renouvelable").value(false));
+        mvc.perform(post("/api/attributions/lot").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"medicamentId":%d,"mois":"2026-11","quantiteAttribuee":20,"pharmacieIds":["2","3"],"renouvelable":true}""".formatted(m.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.attributions[0].renouvelable").value(true))
+                .andExpect(jsonPath("$.attributions[1].renouvelable").value(true));
     }
 
     @Test
@@ -191,18 +216,21 @@ class AttributionApiTests extends ApiTestBase {
         mvc.perform(get("/api/disponibilites").param("medicamentId", "999")).andExpect(status().isNotFound());
     }
 
-    // RG4 : le nouveau mois reprend les quotas du mois précédent, ACTIVE, sans vente ni avertissement
+    // RG4 : le nouveau mois reprend les quotas RENOUVELABLES du mois précédent, ACTIVE, sans vente ni avertissement ;
+    // les quotas ponctuels (non renouvelables) ne sont pas recréés
     @Test
     void renouvellementDuMois() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         YearMonth ancien = YearMonth.of(2026, 10);
-        Attribution a = attributions.save(Attribution.builder().pharmacieId("1").medicament(m).mois(ancien).quantiteAttribuee(60).build());
+        Attribution a = attributions.save(Attribution.builder().pharmacieId("1").medicament(m).mois(ancien).quantiteAttribuee(60)
+                .renouvelable(true).build());
         a.setQuantiteVendue(55);
         a.ajouterAvertissement();
         a.ajouterAvertissement();
         attributions.save(a);
-        attributions.save(Attribution.builder().pharmacieId("2").medicament(m).mois(ancien).quantiteAttribuee(30).build());
+        attributions.save(Attribution.builder().pharmacieId("2").medicament(m).mois(ancien).quantiteAttribuee(30).renouvelable(true).build());
         attributions.save(Attribution.builder().pharmacieId("2").medicament(m).mois(YearMonth.of(2026, 11)).quantiteAttribuee(30).build()); // existe déjà
+        attributions.save(Attribution.builder().pharmacieId("3").medicament(m).mois(ancien).quantiteAttribuee(20).build()); // ponctuel
 
         mvc.perform(post("/api/attributions/renouvellement").param("mois", "2026-11"))
                 .andExpect(status().isOk())
@@ -210,7 +238,8 @@ class AttributionApiTests extends ApiTestBase {
                 .andExpect(jsonPath("$.moisNouveau").value("2026-11"))
                 .andExpect(jsonPath("$.crees").value(1))
                 .andExpect(jsonPath("$.dejaExistants").value(1))
-                .andExpect(jsonPath("$.bilans", hasSize(2)))
+                .andExpect(jsonPath("$.nonRenouvelables").value(1))
+                .andExpect(jsonPath("$.bilans", hasSize(3)))
                 .andExpect(jsonPath("$.bilans[?(@.pharmacieId=='1')].vendu").value(55));
 
         mvc.perform(get("/api/attributions").param("pharmacieId", "1").param("mois", "2026-11"))
@@ -218,7 +247,11 @@ class AttributionApiTests extends ApiTestBase {
                 .andExpect(jsonPath("$[0].quantiteAttribuee").value(60))
                 .andExpect(jsonPath("$[0].quantiteVendue").value(0))
                 .andExpect(jsonPath("$[0].avertissements").value(0))
-                .andExpect(jsonPath("$[0].statut").value("ACTIVE"));
+                .andExpect(jsonPath("$[0].statut").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].renouvelable").value(true));
+        // le quota ponctuel n'est pas recréé
+        mvc.perform(get("/api/attributions").param("pharmacieId", "3").param("mois", "2026-11"))
+                .andExpect(jsonPath("$", hasSize(0)));
 
         // relancer ne crée rien de plus
         mvc.perform(post("/api/attributions/renouvellement").param("mois", "2026-11"))

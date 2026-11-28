@@ -97,8 +97,11 @@ public class DonneesDemo {
                     continue;
                 }
                 int quota = 40 + ((p * 7 + m.getId().intValue() * 13) % 8) * 10;
+                // la plupart des quotas sont renouvelables chaque mois, quelques-uns sont ponctuels (ce mois seulement)
+                boolean renouvelable = (p + m.getId().intValue()) % 3 != 0;
                 attributions.save(Attribution.builder()
-                        .pharmacieId(pharmacies.get(p - 1)).medicament(m).mois(mois).quantiteAttribuee(quota).build());
+                        .pharmacieId(pharmacies.get(p - 1)).medicament(m).mois(mois).quantiteAttribuee(quota)
+                        .renouvelable(renouvelable).build());
                 total++;
             }
         }

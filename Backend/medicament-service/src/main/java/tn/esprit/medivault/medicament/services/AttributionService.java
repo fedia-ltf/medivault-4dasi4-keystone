@@ -71,7 +71,7 @@ public class AttributionService {
         if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(pharmacieId, medicament.getId(), requete.mois())) {
             throw new ConflitException("Cette pharmacie a déjà un quota pour ce médicament et ce mois.");
         }
-        return Reponse.de(attributions.save(nouvelle(pharmacieId, medicament, requete.mois(), requete.quantiteAttribuee())));
+        return Reponse.de(attributions.save(nouvelle(pharmacieId, medicament, requete.mois(), requete.quantiteAttribuee(), Boolean.TRUE.equals(requete.renouvelable()))));
     }
 
     // UPDATE : quantité et statut. Le quota ne peut pas passer sous ce qui est déjà vendu.
@@ -88,6 +88,9 @@ public class AttributionService {
                 a.setAvertissements(0);
             }
             a.setStatut(modification.statut());
+        }
+        if (modification.renouvelable() != null) {
+            a.setRenouvelable(modification.renouvelable());
         }
         return Reponse.de(a);
     }
@@ -112,7 +115,7 @@ public class AttributionService {
             if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(id, medicament.getId(), lot.mois())) {
                 ignorees.add(id);
             } else {
-                crees.add(Reponse.de(attributions.save(nouvelle(id, medicament, lot.mois(), lot.quantiteAttribuee()))));
+                crees.add(Reponse.de(attributions.save(nouvelle(id, medicament, lot.mois(), lot.quantiteAttribuee(), Boolean.TRUE.equals(lot.renouvelable())))));
             }
         }
         return new ResultatLot(crees.size(), ignorees.size(), crees, ignorees);
@@ -143,8 +146,9 @@ public class AttributionService {
     }
 
     // RG4 : "le 1er du mois : bilan + nouveaux quotas créés automatiquement".
-    // Pour chaque quota du mois précédent : on garde son bilan, puis on crée le quota du nouveau mois
-    // (même pharmacie, même médicament, même quantité, ACTIVE, sans vente ni avertissement).
+    // Pour chaque quota du mois précédent : on garde son bilan. Seuls les quotas marqués « renouvelable »
+    // (choix de l'administrateur à l'ajout) sont recréés pour le nouveau mois : même pharmacie, même médicament,
+    // même quantité, ACTIVE, sans vente ni avertissement, et toujours renouvelables.
     @Transactional
     public Renouvellement renouveler(YearMonth nouveauMois) {
         YearMonth ancienMois = nouveauMois.minusMonths(1);
@@ -152,24 +156,29 @@ public class AttributionService {
         List<Bilan> bilans = anciennes.stream().map(Bilan::de).toList();
         int crees = 0;
         int dejaExistants = 0;
+        int nonRenouvelables = 0;
         for (Attribution ancienne : anciennes) {
-            if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(ancienne.getPharmacieId(), ancienne.getMedicament().getId(), nouveauMois)) {
+            if (!ancienne.isRenouvelable()) {
+                nonRenouvelables++;
+            } else if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(ancienne.getPharmacieId(), ancienne.getMedicament().getId(), nouveauMois)) {
                 dejaExistants++;
             } else {
-                attributions.save(nouvelle(ancienne.getPharmacieId(), ancienne.getMedicament(), nouveauMois, ancienne.getQuantiteAttribuee()));
+                attributions.save(nouvelle(ancienne.getPharmacieId(), ancienne.getMedicament(), nouveauMois, ancienne.getQuantiteAttribuee(), true));
                 crees++;
             }
         }
-        log.info("RG4 : bilan de {} ({} quotas), {} nouveaux quotas créés pour {}", ancienMois, bilans.size(), crees, nouveauMois);
-        return new Renouvellement(ancienMois, nouveauMois, crees, dejaExistants, bilans);
+        log.info("RG4 : bilan de {} ({} quotas), {} nouveaux quotas créés pour {}, {} quota(s) ponctuel(s) non renouvelé(s)",
+                ancienMois, bilans.size(), crees, nouveauMois, nonRenouvelables);
+        return new Renouvellement(ancienMois, nouveauMois, crees, dejaExistants, nonRenouvelables, bilans);
     }
 
-    private Attribution nouvelle(String pharmacieId, MedicamentSensible medicament, YearMonth mois, int quantite) {
+    private Attribution nouvelle(String pharmacieId, MedicamentSensible medicament, YearMonth mois, int quantite, boolean renouvelable) {
         return Attribution.builder()
                 .pharmacieId(pharmacieId)
                 .medicament(medicament)
                 .mois(mois)
                 .quantiteAttribuee(quantite)
+                .renouvelable(renouvelable)
                 .build();
     }
 

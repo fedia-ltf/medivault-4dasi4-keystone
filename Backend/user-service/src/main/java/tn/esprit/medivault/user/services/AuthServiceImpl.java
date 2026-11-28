@@ -10,7 +10,6 @@ import tn.esprit.medivault.user.clients.EmailApiClient;
 import tn.esprit.medivault.user.clients.WhatsAppApiClient;
 import tn.esprit.medivault.user.clients.KeycloakAdminClient;
 import tn.esprit.medivault.user.entities.JetonReinitialisation;
-import tn.esprit.medivault.user.exceptions.EmailIndisponibleException;
 import tn.esprit.medivault.user.exceptions.LienInvalideException;
 import tn.esprit.medivault.user.repositories.JetonReinitialisationRepository;
 import tn.esprit.medivault.user.dto.AuthDtos.InscriptionRequest;
@@ -56,12 +55,12 @@ public class AuthServiceImpl implements IAuthService {
     private final WhatsAppApiClient whatsApp;
 
     /** Page où Keycloak renvoie la personne après avoir changé son mot de passe (flux Keycloak / Mailpit). */
-    @Value("${medivault.auth.reset-redirect-uri:http://localhost:4301/login}")
+    @Value("${medivault.auth.reset-redirect-uri:http://localhost:4200/login}")
     private String urlRetourApresReinitialisation;
 
     /** Page du front qui reçoit le lien envoyé par e-mail (flux par API d'e-mail) : <url>?token=... */
-    @Value("${medivault.auth.reset-front-url:http://localhost:4301/reinitialiser-mot-de-passe}")
-    private String urlPageReinitialisation = "http://localhost:4301/reinitialiser-mot-de-passe";
+    @Value("${medivault.auth.reset-front-url:http://localhost:4200/reinitialiser-mot-de-passe}")
+    private String urlPageReinitialisation = "http://localhost:4200/reinitialiser-mot-de-passe";
 
     @Value("${medivault.auth.reset-minutes:30}")
     private long dureeLienMinutes = 30;
@@ -137,19 +136,14 @@ public class AuthServiceImpl implements IAuthService {
             }
             try {
                 if (emailApi.isActif()) {
-                    // API d'e-mail configurée : on envoie nous-mêmes un lien à usage unique, dans la vraie boîte mail
+                    // Voie normale : l'API d'e-mail (Brevo / Resend) envoie un lien à usage unique dans la VRAIE boîte mail.
+                    // Si l'API refuse, l'erreur est tracée (catch plus bas) : pas de repli caché vers Mailpit.
                     if (compte.isActif()) {
-                        try {
-                            envoyerLienParApi(compte);
-                        } catch (EmailIndisponibleException e) {
-                            // le service d'e-mail refuse (compte non activé, adresse non autorisée en mode test…) :
-                            // repli sur Keycloak, dont l'e-mail est visible dans Mailpit, pour que la demande ne se perde pas
-                            log.warn("API d'e-mail indisponible pour {} ({}) : repli sur Keycloak / Mailpit", courriel, e.getMessage());
-                            keycloak.envoyerEmailReinitialisation(identifiantKeycloak(compte), urlRetourApresReinitialisation);
-                        }
+                        envoyerLienParApi(compte);
                     }
                 } else {
-                    // sinon : Keycloak envoie l'e-mail (visible dans Mailpit)
+                    // Poste sans clé d'API (coéquipier, correcteur) : e-mail de TEST envoyé par Keycloak, visible dans Mailpit
+                    log.info("Aucune clé d'API e-mail configurée : e-mail de test pour {} visible dans Mailpit (http://localhost:8025)", courriel);
                     keycloak.envoyerEmailReinitialisation(identifiantKeycloak(compte), urlRetourApresReinitialisation);
                 }
                 log.info("E-mail de réinitialisation envoyé à {}", courriel);

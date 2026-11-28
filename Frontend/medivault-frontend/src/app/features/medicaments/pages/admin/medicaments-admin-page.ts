@@ -97,9 +97,11 @@ export class MedicamentsAdminPage {
     medicamentId: [null as number | null, Validators.required],
     mois: [this.s.moisCourant, Validators.required],
     quantite: [null as number | null, [Validators.required, Validators.min(1)]],
-    pharmacieIds: [[] as number[], auMoinsUn]
+    pharmacieIds: [[] as number[], auMoinsUn],
+    // l'administrateur choisit : le quota revient chaque mois, ou seulement pour ce mois
+    renouvelable: [false]
   });
-  protected formQuota = this.fb.nonNullable.group({ quantite: [1, [Validators.required, Validators.min(1)]] });
+  protected formQuota = this.fb.nonNullable.group({ quantite: [1, [Validators.required, Validators.min(1)]], renouvelable: [false] });
   private lotValeurs = toSignal(this.formLot.valueChanges, { initialValue: this.formLot.getRawValue() });
 
   // ---------- Données affichées ----------
@@ -239,7 +241,7 @@ export class MedicamentsAdminPage {
   protected ouvrirLot(med?: MedicamentSensible) {
     this.detailMed.set(null);
     this.fiche.set(null);
-    this.formLot.reset({ medicamentId: med?.id ?? null, mois: this.s.moisCourant, quantite: null, pharmacieIds: [] });
+    this.formLot.reset({ medicamentId: med?.id ?? null, mois: this.s.moisCourant, quantite: null, pharmacieIds: [], renouvelable: false });
     this.recherchePharma.set('');
     this.resultatLot.set(null);
     this.erreurForm.set('');
@@ -262,7 +264,7 @@ export class MedicamentsAdminPage {
     if (this.formLot.invalid) { this.formLot.markAllAsTouched(); return; }
     const v = this.formLot.getRawValue();
     this.envoi.set(true);
-    this.s.attribuerLot({ medicamentId: Number(v.medicamentId), mois: v.mois!, quantite: Number(v.quantite), pharmacieIds: v.pharmacieIds! }).subscribe({
+    this.s.attribuerLot({ medicamentId: Number(v.medicamentId), mois: v.mois!, quantite: Number(v.quantite), pharmacieIds: v.pharmacieIds!, renouvelable: !!v.renouvelable }).subscribe({
       next: r => { this.envoi.set(false); this.resultatLot.set(r); },
       error: () => { this.envoi.set(false); this.erreurForm.set('Attribution impossible. Réessayez dans un instant.'); }
     });
@@ -271,13 +273,14 @@ export class MedicamentsAdminPage {
   // ---------- Quotas : modification d'un quota ----------
   protected ouvrirQuota(a: Attribution) {
     this.quotaEdite.set(a);
-    this.formQuota.reset({ quantite: a.quantiteAttribuee });
+    this.formQuota.reset({ quantite: a.quantiteAttribuee, renouvelable: a.renouvelable });
   }
   protected enregistrerQuota() {
     const a = this.quotaEdite();
     if (!a) return;
     if (this.formQuota.invalid) { this.formQuota.markAllAsTouched(); return; }
-    this.s.modifierAttribution(a.id, this.formQuota.getRawValue().quantite).subscribe(() => {
+    const v = this.formQuota.getRawValue();
+    this.s.modifierAttribution(a.id, v.quantite, v.renouvelable).subscribe(() => {
       this.quotaEdite.set(null);
       this.notifier('Quota mis à jour');
     });

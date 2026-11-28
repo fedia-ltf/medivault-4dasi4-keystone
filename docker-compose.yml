@@ -154,6 +154,11 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/user_db
       MEDIVAULT_KEYCLOAK_SERVERURL: http://keycloak:8080
       MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
+      # Clés de l'API e-mail / WhatsApp : lues dans Backend/user-service/secrets.properties s'il existe sur ce PC
+      # (jamais copié dans l'image ni dans Git). Sans ce fichier : e-mails de test dans Mailpit.
+      SPRING_CONFIG_IMPORT: optional:file:/config/secrets.properties
+    volumes:
+      - ./Backend/user-service:/config:ro
 
   dossier-service:
     <<: *microservice

@@ -277,7 +277,9 @@
       @for (q of f.quotas; track q.a.id) {
         <li class="rounded-2xl border border-ink-100 p-4">
           <div class="flex items-center justify-between gap-2">
-            <p class="font-bold text-ink-900">{{ q.m.nomCommercial }}</p>
+            <p class="font-bold text-ink-900">{{ q.m.nomCommercial }}
+              @if (q.a.renouvelable) { <span class="ml-1.5 rounded-full bg-aqua-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-aqua-700 ring-1 ring-aqua-200" title="Recréé automatiquement le 1er du mois">Chaque mois</span> }
+              @else { <span class="ml-1.5 rounded-full bg-ink-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-ink-500 ring-1 ring-ink-100" title="Ce quota ne sera pas recréé le mois prochain">Ce mois seulement</span> }</p>
             <div class="flex gap-1.5">
               <button (click)="ouvrirQuota(q.a)" title="Modifier le quota" aria-label="Modifier le quota" class="grid h-8 w-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#e0ecff,#d4f3ee)] text-aqua-700 ring-1 ring-aqua-200/80 transition hover:bg-[linear-gradient(135deg,#2957cc,#2cc5b5)] hover:text-white"><mv-icon name="edit" [size]="14" /></button>
               <button (click)="demanderSuppression('quota', q.a.id, 'Quota ' + q.m.nomCommercial)" title="Supprimer le quota" aria-label="Supprimer le quota" class="grid h-8 w-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#fff1f2,#ffe4e6)] text-rose-600 ring-1 ring-rose-200 transition hover:bg-[linear-gradient(135deg,#f43f5e,#fb7185)] hover:text-white"><mv-icon name="trash" [size]="14" /></button>
@@ -286,7 +288,9 @@
           @if (quotaEdite()?.id === q.a.id) {
             <form [formGroup]="formQuota" (ngSubmit)="enregistrerQuota()" class="enter mt-3 flex items-start gap-2">
               <div class="flex-1"><input type="number" formControlName="quantite" class="field py-2" />
-                @if (msg(formQuota.controls.quantite); as e) { <p class="mt-1 text-xs text-rose-600">{{ e }}</p> }</div>
+                @if (msg(formQuota.controls.quantite); as e) { <p class="mt-1 text-xs text-rose-600">{{ e }}</p> }
+                <label class="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-600">
+                  <input type="checkbox" formControlName="renouvelable" class="h-4 w-4 accent-[#2cc5b5]" /> Renouveler chaque mois</label></div>
               <button type="submit" class="btn btn-ink px-4 py-2.5 text-sm">OK</button>
             </form>
           } @else { <mv-quota-bar class="mt-3" [vendu]="q.a.quantiteVendue" [attribue]="q.a.quantiteAttribuee" [fin]="true" /> }
@@ -411,6 +415,11 @@
           <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité *</span><input type="number" class="field" formControlName="quantite" placeholder="50" />
             @if (msg(formLot.controls.quantite); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         </div>
+        <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-ink-100 px-4 py-3 transition hover:border-aqua-200">
+          <input type="checkbox" formControlName="renouvelable" class="mt-0.5 h-5 w-5 shrink-0 accent-[#2cc5b5]" />
+          <span><span class="block text-sm font-semibold text-ink-800">Renouveler chaque mois</span>
+            <span class="block text-xs text-ink-500">Coché : le 1er du mois, ce quota est recréé automatiquement (même quantité). Non coché : ce mois seulement.</span></span>
+        </label>
         <fieldset>
           <div class="mb-2 flex items-center justify-between"><legend class="text-sm font-semibold text-ink-700">Pharmacies *</legend>
             <button type="button" (click)="toutCocher()" class="text-xs font-bold text-aqua-600 hover:text-aqua-700">Tout sélectionner</button></div>

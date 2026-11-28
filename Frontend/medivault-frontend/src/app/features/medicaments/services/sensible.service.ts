@@ -152,16 +152,16 @@ export class SensibleService {
 
   // ---------- Quotas (attributions) ----------
   attribuerLot(req: LotRequest): Observable<ResultatLot> {
-    const corps = { medicamentId: req.medicamentId, mois: req.mois, quantiteAttribuee: req.quantite, pharmacieIds: req.pharmacieIds.map(versBack) };
+    const corps = { medicamentId: req.medicamentId, mois: req.mois, quantiteAttribuee: req.quantite, pharmacieIds: req.pharmacieIds.map(versBack), renouvelable: req.renouvelable };
     return this.http.post<{ attributions: Attribution[]; pharmaciesIgnorees: string[] }>('/api/attributions/lot', corps).pipe(
       map(r => ({ creees: r.attributions.map(x => this.deApi(x)), ignorees: r.pharmaciesIgnorees.map(i => depuisBack(i) as number) } as ResultatLot)),
       tap(r => this.attributions.update(l => [...l, ...r.creees]))
     );
   }
 
-  modifierAttribution(id: number, quantiteAttribuee: number): Observable<Attribution> {
+  modifierAttribution(id: number, quantiteAttribuee: number, renouvelable: boolean): Observable<Attribution> {
     const actuelle = this.attributions().find(a => a.id === id)!;
-    return this.http.put<Attribution>(`/api/attributions/${id}`, { quantiteAttribuee, statut: actuelle.statut }).pipe(
+    return this.http.put<Attribution>(`/api/attributions/${id}`, { quantiteAttribuee, statut: actuelle.statut, renouvelable }).pipe(
       map(a => this.deApi(a)),
       tap(a => this.attributions.update(l => l.map(x => (x.id === id ? a : x))))
     );

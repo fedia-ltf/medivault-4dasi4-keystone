@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.entities;
 
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -49,6 +50,14 @@ public class Attribution {
     @Column(nullable = false)
     @Builder.Default
     private StatutAttribution statut = StatutAttribution.ACTIVE;
+
+    // Choisi par l'administrateur à l'ajout du quota (RG4) :
+    //   true  -> le 1er du mois suivant, ce quota est recréé automatiquement (même quantité) ;
+    //   false -> quota ponctuel, pour ce mois seulement.
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    @Builder.Default
+    private boolean renouvelable = false;
 
     // Protection contre deux modifications simultanées du même quota
     @Version

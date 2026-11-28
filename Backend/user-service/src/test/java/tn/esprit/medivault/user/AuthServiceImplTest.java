@@ -67,7 +67,7 @@ class AuthServiceImplTest {
     @BeforeEach
     void preparer() {
         service = new AuthServiceImpl(keycloak, repository, utilisateurService, new ObjectMapper(), jetons, emailApi, whatsApp);
-        ReflectionTestUtils.setField(service, "urlRetourApresReinitialisation", "http://localhost:4301/login");
+        ReflectionTestUtils.setField(service, "urlRetourApresReinitialisation", "http://localhost:4200/login");
     }
 
     /** Un faux jeton JWT : en-tête.contenu.signature, avec « sub » et « email » dans le contenu. */
@@ -186,7 +186,7 @@ class AuthServiceImplTest {
 
         MessageResponse reponse = service.motDePasseOublie(" AHMED@test.tn ");
 
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4301/login");
+        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
         assertThat(reponse.message()).contains("Si un compte existe");
     }
 
@@ -218,7 +218,7 @@ class AuthServiceImplTest {
 
         service.motDePasseOublie("ahmed@test.tn");
 
-        verify(keycloak).envoyerEmailReinitialisation("kc-trouve", "http://localhost:4301/login");
+        verify(keycloak).envoyerEmailReinitialisation("kc-trouve", "http://localhost:4200/login");
     }
 
     // ---------------------------------------------------------------- mot de passe oublié par l'API d'e-mail
@@ -253,7 +253,7 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void motDePasseOublie_apiActive_echecDEnvoi_replieSurKeycloakSansRevelerLeCompte() {
+    void motDePasseOublie_apiActive_echecDEnvoi_pasDeRepliCacheEtRienRevele() {
         when(emailApi.isActif()).thenReturn(true);
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, "kc-1")));
         org.mockito.Mockito.doThrow(new EmailIndisponibleException("refusé", null))
@@ -262,8 +262,8 @@ class AuthServiceImplTest {
         MessageResponse reponse = service.motDePasseOublie("ahmed@test.tn");
 
         assertThat(reponse.message()).contains("Si un compte existe");
-        // l'API refuse : la demande ne se perd pas, Keycloak envoie l'e-mail (visible dans Mailpit)
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4301/login");
+        // l'API refuse : l'erreur est tracée, aucun e-mail de test n'est envoyé à la place (pas de repli caché vers Mailpit)
+        verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
     }
 
     // ---------------------------------------------------------------- mot de passe oublié par WhatsApp
@@ -298,7 +298,7 @@ class AuthServiceImplTest {
         service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
 
         verify(whatsApp, never()).envoyer(anyString(), anyString());
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4301/login");
+        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
     }
 
     @Test
@@ -308,7 +308,7 @@ class AuthServiceImplTest {
         service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
 
         verify(whatsApp, never()).envoyer(anyString(), anyString());
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4301/login");
+        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
     }
 
     @Test
@@ -319,7 +319,7 @@ class AuthServiceImplTest {
 
         service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
 
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4301/login");
+        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
     }
 
     @Test

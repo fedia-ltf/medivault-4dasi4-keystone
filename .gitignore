@@ -29,3 +29,6 @@ analyse-data/
 rendezvous-data/
 *.mv.db
 *.trace.db
+
+# Reglages Docker propres a un PC
+docker-compose.override.yml

@@ -43,34 +43,34 @@ Le nom vient de *medi* (médical) et *vault* (coffre-fort) : MediVault est le co
 ## Fonctionnalités
 
 ### Patient
-- Création de compte et authentification
-- Consultation de son dossier médical (groupe sanguin, allergies, antécédents, consultations)
-- Autorisation ou retrait de l'accès d'un professionnel (médecin ou laboratoire) à son dossier
+- Connexion (Keycloak), inscription, mot de passe oublié
+- Consultation de son dossier médical : consultations, liens vers ses ordonnances, résultats d'analyses et soins réalisés
 - Prise et annulation de rendez-vous chez un médecin ou au laboratoire, selon leurs disponibilités
-- Consultation de ses ordonnances et des résultats de ses analyses
-- Notifications en temps réel
+- Consultation de ses ordonnances (téléchargement PDF)
+- **Mes résultats d'analyses** : interprétation en couleur (Normal, Bas, Élevé) par rapport aux valeurs de référence
+- Demande de soin à domicile (injection, prise de sang, pansement…) auprès d'une pharmacie
 
 ### Médecin
-- Profil professionnel (adresse du cabinet, ville, jours et heures de travail)
-- Consultation du dossier d'un patient après autorisation et ajout de consultations
-- Rédaction d'ordonnances avec vérification automatique :
-  - des allergies du patient (par classe thérapeutique)
-  - des interactions entre médicaments
-- Demande d'analyses biologiques
+- Profil professionnel (cabinet, ville, jours et heures de travail, signature)
+- Dossier du patient : ajout, modification et export PDF des consultations, avec les analyses demandées
+- Rédaction d'ordonnances avec contrôle des allergies du dossier
+- Suivi des analyses demandées (en attente de rendez-vous, au laboratoire, résultat disponible)
+- Suivi des soins à domicile de ses patients
 
 ### Laboratoire (laborantin)
-- Profil professionnel et disponibilités
-- Analyses à traiter : une analyse est affectée au laboratoire quand le patient y prend rendez-vous
-- Saisie des résultats, uniquement par le laboratoire affecté et avec un accès ACTIF au dossier
+- Créneaux générés selon ses horaires ; rendez-vous d'analyses à venir
+- Analyses à traiter : une analyse lui est confiée quand le patient confirme un rendez-vous au laboratoire
+- Saisie des résultats, seulement par le laboratoire affecté, avec un compte actif et un accès ACTIF au dossier
 
 ### Pharmacien
-- Recherche d'une ordonnance par son code et délivrance (totale ou partielle)
-- Chaque ligne d'une ordonnance n'est délivrée qu'une seule fois
-- Délivrance bloquée pour un médicament retiré du catalogue
+- Vente de médicaments sensibles (stupéfiants, psychotropes, abortifs) sur présentation du code d'ordonnance, dans la limite du quota mensuel de la pharmacie
+- Mise à jour du statut des ordonnances
+- Soins à domicile : acceptation des demandes, affectation d'un infirmier (prévenu sur WhatsApp), rapport de visite
 
 ### Administrateur
 - Gestion des comptes et des rôles
-- Gestion du catalogue des médicaments, des interactions et retrait d'un médicament
+- Catalogue des médicaments sensibles, quotas mensuels par pharmacie, prévisions, risques et tentatives refusées
+- Back-office des soins à domicile (statistiques)
 
 ---
 
@@ -78,125 +78,123 @@ Le nom vient de *medi* (médical) et *vault* (coffre-fort) : MediVault est le co
 
 ![Architecture de MediVault](Documentation/Diagrams/architecture-detaillee.png)
 
-L'application est composée de **sept microservices métier** et de composants d'infrastructure. Chaque microservice possède sa propre base de données et est développé par un membre de l'équipe ; le microservice `user-service` est commun à toute l'équipe.
+L'application est composée de **sept microservices métier** et de composants d'infrastructure. Chaque microservice possède sa propre base de données et est développé par un membre de l'équipe ; `user-service` est commun à toute l'équipe.
 
-| Microservice | Responsabilité | Données gérées | Base de données | Responsable |
-|---|---|---|---|---|
-| `user-service` (commun) | Comptes et rôles (Keycloak), profils des professionnels, notifications temps réel (SSE) | Utilisateur, Professionnel, Notification | MongoDB | Toute l'équipe |
-| `dossier-service` | Dossier médical, consultations, accès au dossier (médecin ou laboratoire) | Dossier, Consultation, AccesDossier | MySQL | Eya |
-| `ordonnance-service` | Rédaction et cycle de vie des ordonnances, contrôle avant validation | Ordonnance, LigneOrdonnance | MySQL | Amine |
-| `medicament-service` | Catalogue, interactions, vérification de compatibilité, retrait, statistiques | Medicament, Interaction | H2 | Fedia |
-| `pharmacie-service` | Délivrance unique (totale ou partielle), blocage des médicaments retirés | Pharmacie, Delivrance, MedicamentBloque | H2 | Aziz |
-| `analyse-service` | Analyses demandées, affectation au laboratoire du rendez-vous, résultats | Analyse, ResultatAnalyse | H2 | Taha |
-| `rendezvous-service` | Créneaux selon les horaires du professionnel, rendez-vous | Creneau, RendezVous | H2 | Yazid |
+| Microservice | Port | Responsabilité | Données gérées | Base | Responsable |
+|---|---|---|---|---|---|
+| `user-service` (commun) | 8081 | Comptes et rôles (Keycloak), connexion, profils et disponibilités des professionnels | Utilisateur, Professionnel | MongoDB | Toute l'équipe |
+| `dossier-service` | 8082 | Dossier médical, consultations, accès au dossier (accordé par les rendez-vous), liens vers les autres services | Dossier, Consultation, AccesDossier, LienDossier | MySQL | Eya |
+| `ordonnance-service` | 8083 | Rédaction et cycle de vie des ordonnances, contrôle des allergies, quantités délivrées | Ordonnance, LigneOrdonnance | MySQL | Amine |
+| `medicament-service` | 8084 | Médicaments sensibles, quotas mensuels par pharmacie, ventes sur ordonnance, sanctions, prévisions | MedicamentSensible, Attribution, VenteSensible | H2 | Fedia |
+| `soin-domicile-service` | 8085 | Soins à domicile : visites, plans de suivi, infirmiers des pharmacies | Visite, PlanSuivi, Infirmier | H2 | Aziz |
+| `analyse-service` | 8086 | Analyses demandées, affectation au laboratoire du rendez-vous, résultats et interprétation | Analyse, ResultatAnalyse | H2 | Taha |
+| `rendezvous-service` | 8087 | Créneaux selon les horaires du professionnel, rendez-vous | Creneau, RendezVous | H2 | Yazid |
 
 ### Infrastructure
 
-| Composant | Rôle |
-|---|---|
-| API Gateway | Point d'entrée unique, routage et vérification du jeton JWT |
-| Eureka Server | Découverte des services |
-| Config Server | Configuration centralisée |
-| Keycloak | Authentification et rôles (OAuth2 / JWT) : PATIENT, MEDECIN, PHARMACIEN, LABORANTIN, ADMIN |
-| RabbitMQ | Courtier de messages : exchange `medivault.events` (topic), une file durable par service consommateur |
+| Composant | Port | Rôle |
+|---|---|---|
+| API Gateway | 9000 | Point d'entrée unique, routage `lb://`, vérification du jeton JWT, CORS, Swagger unifié |
+| Eureka Server | 8761 | Découverte des services |
+| Keycloak | 8180 | Authentification et rôles (OAuth2 / JWT) : PATIENT, MEDECIN, PHARMACIEN, LABORANTIN, ADMIN |
+| RabbitMQ | 5672 (console 15672) | Exchange `medivault.events` (topic), une file durable par service consommateur |
+| Config Server | 8888 | Prévu : chaque service l'importe déjà en `optional:` |
+| notification-service | 8088 | Prévu : consommera les événements de notification (voir plus bas) |
 
 ---
 
 ## Communication entre microservices
 
-Chaque microservice dispose d'au moins une communication **synchrone** et d'une communication **asynchrone** (publication et consommation d'un événement).
+- **Synchrone :** OpenFeign, services trouvés par Eureka, avec disjoncteur et méthode de repli (Resilience4j). Une communication synchrone appartient au service qui **appelle**.
+- **Asynchrone :** RabbitMQ (Spring AMQP), messages JSON. Chaque service publie ses événements sur l'exchange `medivault.events` avec une clé de routage ; chaque consommateur a sa propre file durable, liée aux clés qui l'intéressent. Un événement appartient au service qui le **publie**.
 
-- **Synchrone :** OpenFeign, avec disjoncteur et méthode de repli (Resilience4j)
-- **Asynchrone :** RabbitMQ (Spring AMQP). Chaque service publie ses événements sur l'exchange `medivault.events` (type topic) avec une clé de routage (ex. `ordonnance.delivree`). Chaque service consommateur possède sa propre file durable, liée aux clés qui l'intéressent.
-
-| Microservice | Appel synchrone (OpenFeign) | Publie | Consomme |
+| Microservice | Appelle (synchrone, OpenFeign) | Publie | Consomme |
 |---|---|---|---|
-| `user-service` | Keycloak (Admin API) : création du compte et attribution du rôle | `UtilisateurCree` | `AccesAccorde`, `OrdonnanceCreee`, `ResultatDisponible`, `RendezVousConfirme` (notifications) |
-| `dossier-service` | `user-service` : le professionnel existe-t-il et est-il actif ? | `ConsultationAjoutee`, `AccesAccorde` | `UtilisateurCree` (dossier vide), `ResultatDisponible`, `OrdonnanceDelivree` (historique) |
-| `ordonnance-service` | `dossier-service` : allergies du patient ; `medicament-service` : compatibilité | `OrdonnanceCreee` | `OrdonnanceDelivree` (statut DELIVREE) |
-| `medicament-service` | `ordonnance-service` : ordonnances actives contenant le médicament | `MedicamentRetire` | `OrdonnanceDelivree` (statistiques de consommation) |
-| `pharmacie-service` | `ordonnance-service` : ordonnance valide et non délivrée ? | `OrdonnanceDelivree` | `MedicamentRetire` (blocage de la délivrance) |
-| `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (analyse EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
-| `rendezvous-service` | `user-service` : jours et heures de travail du médecin ou du laboratoire | `RendezVousConfirme` | `ConsultationAjoutee` (rendez-vous terminé) |
+| `user-service` | Keycloak Admin API (création du compte, rôle) | `UtilisateurCree` | — |
+| `dossier-service` | — | `ConsultationAjoutee` | `UtilisateurCree` (dossier vide), `RendezVousConfirme` (accès ACTIF), `RendezVousAnnule` (accès retiré), `OrdonnanceCreee`, `ResultatDisponible`, `SoinRealise` (liens dans le dossier) |
+| `ordonnance-service` | `dossier-service` : allergies du patient | `OrdonnanceCreee` | `VenteSensibleEnregistree` (quantité délivrée, statut) |
+| `medicament-service` | `ordonnance-service` : ordonnance par code (statut, lignes) ; `user-service` : pharmacie active, liste des pharmacies | `VenteSensibleEnregistree`, `SanctionPharmacie`, `QuotaBientotEpuise` | — |
+| `soin-domicile-service` | `ordonnance-service` : ordonnance valide pour le patient ; `medicament-service` : vente d'un médicament sensible injecté | `SoinRealise`, `AlerteMesure` | — |
+| `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
+| `rendezvous-service` | `user-service` : jours et heures de travail ; `analyse-service` : l'analyse est-elle EN_ATTENTE et au patient ? | `RendezVousConfirme`, `RendezVousAnnule` | `ConsultationAjoutee` |
 
 ### Événements métier
 
 | Événement | Clé de routage | Producteur | Consommateurs | Contenu |
 |---|---|---|---|---|
-| `UtilisateurCree` | `utilisateur.cree` | user | dossier | utilisateurId, role, nom |
-| `AccesAccorde` | `acces.accorde` | dossier | user | dossierId, patientId, professionnelId |
-| `ConsultationAjoutee` | `consultation.ajoutee` | dossier | rendezvous, analyse | consultationId, patientId, medecinId, analysesDemandees |
-| `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | user | ordonnanceId, code, patientId |
-| `OrdonnanceDelivree` | `ordonnance.delivree` | pharmacie | ordonnance, dossier, medicament | ordonnanceId, patientId, lignesDelivrees, type |
-| `MedicamentRetire` | `medicament.retire` | medicament | pharmacie | medicamentId, motif, date |
-| `AnalyseAffectee` | `analyse.affectee` | analyse | notification (laboratoire, médecin) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, rendezVousId, date |
-| `ResultatDisponible` | `resultat.disponible` | analyse | dossier, user | analyseId, patientId, laboratoireId, typeAnalyse |
-| `RendezVousConfirme` | `rendezvous.confirme` | rendezvous | user, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, date |
+| `UtilisateurCree` | `utilisateur.cree` | user | dossier | utilisateurId, role, nom, prenom |
+| `ConsultationAjoutee` | `consultation.ajoutee` | dossier | analyse, rendezvous | consultationId, patientId, medecinId, analysesDemandees, date |
+| `RendezVousConfirme` | `rendezvous.confirme` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId, date |
+| `RendezVousAnnule` | `rendezvous.annule` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId |
+| `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | dossier | ordonnanceId, code, patientId, medecinId, dateEmission |
+| `VenteSensibleEnregistree` | `vente.sensible.enregistree` | medicament | ordonnance | ordonnanceId, medicamentId, quantite, pharmacieId, date |
+| `SanctionPharmacie` | `pharmacie.sanction` | medicament | notification (prévu) | pharmacie, motif |
+| `QuotaBientotEpuise` | `quota.bientot.epuise` | medicament | notification (prévu) | pharmacie, médicament, quota utilisé à 80 % |
+| `AnalyseAffectee` | `analyse.affectee` | analyse | notification (prévu) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, rendezVousId, date |
+| `ResultatDisponible` | `resultat.disponible` | analyse | dossier, notification (prévu) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, date |
+| `SoinRealise` | `soin.realise` | soin-domicile | dossier | visiteId, patientId, typeSoin, mesures, observations, date |
+| `AlerteMesure` | `mesure.alerte` | soin-domicile | notification (prévu) | visiteId, patientId, medecinId, tension, glycemie, seuil |
+
+Tant que `notification-service` n'existe pas, les événements marqués « prévu » sont publiés mais aucune file ne les reçoit.
 
 **Données locales alimentées par les événements :**
-- `pharmacie-service` enregistre chaque médicament retiré dans `MedicamentBloque` (événement `MedicamentRetire`) : la délivrance est bloquée sans rappeler `medicament-service`.
-- `medicament-service` incrémente `nb_delivrances` du médicament à chaque `OrdonnanceDelivree` (statistiques de consommation).
-- `analyse-service` renseigne `laboratoire_id` à la réception de `RendezVousConfirme` (rendez-vous au laboratoire) : seul ce laboratoire peut saisir le résultat, après vérification de son accès au dossier.
+- `dossier-service` crée l'accès d'un professionnel au dossier à la réception de `RendezVousConfirme` et le retire avec `RendezVousAnnule` ; ordonnances, résultats et soins y sont référencés par des liens.
+- `analyse-service` renseigne `laboratoireId` à la réception de `RendezVousConfirme` (rendez-vous au laboratoire) : seul ce laboratoire peut saisir le résultat.
+- `ordonnance-service` augmente `quantiteDelivree` de la ligne à chaque `VenteSensibleEnregistree`, puis passe l'ordonnance en `PARTIELLEMENT_DELIVREE` ou `DELIVREE`.
 
 ### En cas de panne
 
-Appels synchrones : un disjoncteur et une méthode de repli (Resilience4j) prennent le relais.
-
 | Appel synchrone | Si le service appelé est indisponible |
 |---|---|
-| dossier → user | Accès refusé (503) : aucune donnée médicale sans vérification |
-| ordonnance → dossier / medicament | Ordonnance enregistrée « EN_ATTENTE_VERIFICATION », non délivrable |
-| medicament → ordonnance | Retrait publié quand même ; liste des ordonnances recalculée plus tard |
-| pharmacie → ordonnance | Délivrance refusée (503), nouvel essai proposé |
+| ordonnance → dossier | Ordonnance enregistrée « EN_ATTENTE_VERIFICATION », non délivrable |
+| medicament → ordonnance / user | Vente refusée (service indisponible) ; ordonnance ou compte inconnu : refus |
+| soin-domicile → ordonnance / medicament | Visite non acceptée (503) ; ordonnance introuvable : 422 |
 | analyse → user | Saisie du résultat refusée (503) ; compte inconnu, non LABORANTIN ou désactivé : 403 |
-| analyse → dossier | Saisie du résultat refusée (503) |
-| rendezvous → user | Créneaux non générés, message « réessayer plus tard » |
+| analyse → dossier | Saisie du résultat refusée (503) ; accès retiré : 403 |
+| rendezvous → user | Créneaux non générés (503) |
+| rendezvous → analyse | Réservation au laboratoire refusée (503) |
 
-- **Événement :** les messages sont persistants et restent dans la file du service consommateur ; un service arrêté les traite à son redémarrage (acquittement après traitement).
+- **Événements :** les messages sont persistants et restent dans la file du service consommateur ; un service arrêté les traite à son redémarrage (acquittement après traitement).
 
-Les références entre microservices se font uniquement par identifiant (par exemple `patient_id`, `ordonnance_id`), sans relation directe entre les bases de données.
+Les références entre microservices se font uniquement par identifiant (par exemple `patientId`, `ordonnanceId`), sans relation directe entre les bases de données. Les identifiants des personnes sont ceux de `user-service` (ex. `patient-ahmed`, `medecin-karim`, `labo-biolab`).
 
 ---
 
 ## Contrats d'API
 
-Tous les endpoints sont exposés via l'API Gateway, protégés par JWT (Keycloak) et documentés avec Swagger / OpenAPI. Un POST réussi renvoie 201 avec l'en-tête `Location` ; les erreurs suivent le format Problem Details (RFC 9457) ; 409 signale une règle métier violée.
+Tous les endpoints passent par l'API Gateway (port 9000), protégés par JWT (Keycloak) et documentés dans le Swagger unifié. Un POST réussi renvoie 201 ; les erreurs suivent le format Problem Details (RFC 9457) ; 409 signale une règle métier violée. Principaux endpoints :
 
 | Service | Méthode | Endpoint | Description | Codes HTTP |
 |---|---|---|---|---|
-| user | POST | `/api/utilisateurs` | Créer un compte | 201, 400, 409 |
+| user | POST | `/api/auth/login` | Connexion : jetons JWT et profil | 200, 401 |
+| user | POST | `/api/auth/inscription` | Créer un compte patient | 201, 400, 409 |
 | user | GET | `/api/utilisateurs/{id}` | Consulter un utilisateur | 200, 404 |
-| user | GET | `/api/professionnels?type=&ville=` | Rechercher un médecin / laboratoire | 200 |
+| user | GET | `/api/professionnels?type=&ville=` | Rechercher un médecin, un laboratoire, une pharmacie | 200 |
 | user | GET | `/api/professionnels/{id}/disponibilites` | Jours et heures de travail | 200, 404 |
-| user | GET | `/api/utilisateurs/{id}/notifications` | Notifications | 200 |
-| user | GET | `/api/notifications/stream` | Flux temps réel (SSE) | 200 |
-| user | PATCH | `/api/notifications/{id}` | Marquer comme lue | 200, 404 |
-| dossier | GET | `/api/dossiers/patient/{patientId}` | Consulter un dossier | 200, 403, 404, 503 |
-| dossier | POST | `/api/dossiers/{id}/consultations` | Ajouter une consultation | 201, 400, 403 |
+| dossier | GET | `/api/dossiers/patient/{patientId}` | Consulter un dossier | 200, 404 |
+| dossier | POST | `/api/dossiers/{id}/consultations` | Ajouter une consultation (et ses analyses demandées) | 201, 400, 403 |
+| dossier | GET | `/api/dossiers/patient/{patientId}/consultations/export` | Export PDF des consultations | 200 |
 | dossier | GET | `/api/dossiers/patient/{patientId}/allergies` | Allergies du patient | 200, 404 |
-| dossier | GET | `/api/dossiers/patient/{patientId}/acces?professionnelId=` | Accès ACTIF du professionnel ? | 200, 404 |
-| dossier | POST | `/api/dossiers/{id}/acces` | Accorder un accès | 201, 400, 404, 409 |
-| dossier | PATCH | `/api/dossiers/{id}/acces/{professionnelId}` | Retirer un accès | 200, 404 |
-| ordonnance | POST | `/api/ordonnances` | Rédiger (avec vérification) | 201, 400, 409 |
-| ordonnance | GET | `/api/ordonnances/{code}` | Consulter par code | 200, 404 |
-| ordonnance | GET | `/api/ordonnances?patientId=` | Ordonnances d'un patient | 200 |
-| ordonnance | GET | `/api/ordonnances?medicamentId=&statut=` | Recherche par médicament | 200 |
-| medicament | GET | `/api/medicaments` | Catalogue | 200 |
-| medicament | POST | `/api/medicaments` | Ajouter un médicament | 201, 400 |
-| medicament | POST | `/api/medicaments/compatibilite` | Compatibilité allergies / interactions | 200, 400 |
-| medicament | DELETE | `/api/medicaments/{id}` | Retirer du catalogue | 204, 404 |
-| pharmacie | GET | `/api/pharmacies` | Lister les pharmacies | 200 |
-| pharmacie | POST | `/api/delivrances` | Délivrer une ordonnance | 201, 404, 409, 503 |
-| pharmacie | GET | `/api/delivrances?pharmacieId=` | Historique | 200 |
-| pharmacie | GET | `/api/delivrances/ordonnance/{id}` | Délivrance d'une ordonnance | 200, 404 |
-| analyse | GET | `/api/analyses?statut=EN_COURS&laboratoireId=` | Analyses à traiter | 200 |
-| analyse | POST | `/api/analyses/{id}/resultats` | Saisir un résultat | 201, 400, 403, 503 |
-| analyse | GET | `/api/analyses/patient/{patientId}` | Analyses d'un patient | 200 |
-| analyse | GET | `/api/analyses/{id}` | Détail | 200, 404 |
-| rendezvous | POST | `/api/creneaux` | Générer les créneaux d'un professionnel | 201, 400, 404, 503 |
-| rendezvous | GET | `/api/creneaux?professionnelId=&date=` | Créneaux libres | 200 |
-| rendezvous | POST | `/api/rendezvous` | Prendre un rendez-vous | 201, 409 |
-| rendezvous | PATCH | `/api/rendezvous/{id}` | Annuler (statut ANNULE) | 200, 404, 409 |
+| dossier | GET | `/api/dossiers/patient/{patientId}/acces?professionnelId=` | Accès ACTIF du professionnel ? | 200 |
+| ordonnance | POST | `/api/ordonnances` | Rédiger (contrôle des allergies) | 201, 400, 409 |
+| ordonnance | GET | `/api/ordonnances/{id}` · `/code/{code}` · `/patient/{patientId}` | Consulter | 200, 404 |
+| ordonnance | PATCH | `/api/ordonnances/{id}/statut?statut=` | Statut modifié par le pharmacien | 200, 404, 409 |
+| medicament | GET / POST | `/api/medicaments-sensibles` | Catalogue des médicaments sensibles | 200, 201, 400 |
+| medicament | GET / POST | `/api/attributions` | Quotas mensuels par pharmacie | 200, 201, 400, 409 |
+| medicament | POST | `/api/ventes` | Vente sur ordonnance (contrôle ordonnance, pharmacie et quota) | 201, 400, 409, 503 |
+| medicament | GET | `/api/previsions` · `/api/risques` · `/api/tentatives-refusees` | Pilotage | 200 |
+| soin-domicile | POST | `/api/visites` | Demander un soin à domicile | 201, 400, 422, 503 |
+| soin-domicile | PATCH | `/api/visites/{id}/accepter` · `/rapport` · `/annuler` | Cycle de vie d'une visite | 200, 403, 409 |
+| soin-domicile | GET / POST | `/api/plans` · `/api/infirmiers` | Plans de suivi, infirmiers | 200, 201 |
+| analyse | GET | `/api/analyses?statut=&laboratoireId=` | Analyses (filtres facultatifs) | 200 |
+| analyse | GET | `/api/analyses/{id}` · `/patient/{patientId}` | Détail, analyses d'un patient | 200, 404 |
+| analyse | POST | `/api/analyses/{id}/resultats` | Saisir un résultat | 201, 400, 403, 409, 503 |
+| rendezvous | POST | `/api/creneaux/generer?professionnelId=` | Générer les créneaux d'un professionnel | 201, 404, 503 |
+| rendezvous | GET | `/api/creneaux?professionnelId=&date=` | Créneaux | 200 |
+| rendezvous | POST | `/api/rendezvous` | Prendre un rendez-vous (au laboratoire : `analyseId` obligatoire) | 201, 400, 403, 404, 409, 503 |
+| rendezvous | PUT | `/api/rendezvous/{id}/annuler` | Annuler (statut ANNULE) | 200, 404, 409 |
+
+La liste complète est dans le Swagger unifié : http://localhost:9000/swagger-ui.html
 
 ---
 
@@ -204,16 +202,15 @@ Tous les endpoints sont exposés via l'API Gateway, protégés par JWT (Keycloak
 
 | Domaine | Technologies |
 |---|---|
-| Back-end | Java 17, Spring Boot 3.5, Spring Data JPA, Spring Data MongoDB |
-| Spring Cloud | Gateway, Eureka, Config Server, OpenFeign |
+| Back-end | Java 17, Spring Boot 3.5 (Eureka et Gateway : Spring Boot 4), Spring Data JPA, Spring Data MongoDB |
+| Spring Cloud | Gateway (WebFlux), Eureka, OpenFeign, Config Server (prévu) |
 | Messagerie | RabbitMQ (Spring AMQP) |
 | Résilience | Resilience4j |
-| Temps réel | Server-Sent Events (SSE) |
-| Sécurité | Keycloak (OAuth2 / JWT) |
-| Front-end | Angular |
-| Bases de données | MySQL, H2, MongoDB |
+| Sécurité | Keycloak (OAuth2 / JWT), Spring Security (Gateway, user-service) |
+| Front-end | Angular 20, Tailwind CSS |
+| Bases de données | MySQL, H2 (fichier), MongoDB |
 | Déploiement | Docker, Docker Compose |
-| Documentation des API | Swagger / OpenAPI |
+| Documentation des API | Swagger / OpenAPI (springdoc), Postman |
 | Gestion de projet | GitHub, Trello |
 
 ---
@@ -223,15 +220,16 @@ Tous les endpoints sont exposés via l'API Gateway, protégés par JWT (Keycloak
 ```
 medivault-4dasi4-keystone/
 ├── Backend/
-│   ├── eureka-server/ · config-server/ · api-gateway/
+│   ├── eureka-server/ · api-gateway/
 │   ├── user-service/ · dossier-service/ · ordonnance-service/
-│   ├── medicament-service/ · pharmacie-service/
+│   ├── medicament-service/ · soin-domicile-service/
 │   └── analyse-service/ · rendezvous-service/
-├── Frontend/                # application Angular
+├── Frontend/medivault-frontend/   # application Angular (une page par module)
 ├── Documentation/
-│   ├── Presentation/        # support de présentation
-│   ├── Diagrams/            # cas d'utilisation, classes, architecture, communication
+│   ├── Presentation/              # support de présentation
+│   ├── Diagrams/                  # cas d'utilisation, classes, architecture, communication
 │   └── MediVault_Dossier_Technique.docx
+├── docker-compose.yml             # infrastructure + profil « app » (toute l'application)
 ├── .gitignore
 └── README.md
 ```
@@ -357,7 +355,7 @@ et commencent par la connexion Keycloak, qui garde le jeton pour les requêtes s
 | Eya | Dossier médical | `dossier-service` | Keycloak (realm, rôles) et intégration Admin API |
 | Amine | Ordonnances | `ordonnance-service` | RabbitMQ (exchange, clés de routage, format des événements) |
 | Fedia | Médicaments | `medicament-service` | Dépôt Git, README et diagrammes |
-| Aziz | Pharmacie | `pharmacie-service` | API Gateway, Eureka, Config Server, modèle MongoDB du user-service |
+| Aziz | Soins à domicile | `soin-domicile-service` | API Gateway, Eureka, Config Server, modèle MongoDB du user-service |
 | Taha | Analyses | `analyse-service` | Socle Angular, Docker Compose, notifications temps réel |
 | Yazid | Rendez-vous | `rendezvous-service` | Présentation et suivi des tâches |
 

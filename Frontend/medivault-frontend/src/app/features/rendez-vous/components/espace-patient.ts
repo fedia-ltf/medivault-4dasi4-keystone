@@ -4,6 +4,8 @@ import { Icon } from '../../../shared/icon';
 import { RendezvousService } from '../services/rendezvous.service';
 import { Creneau, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
+import { AnalyseService } from '../../analyses/services/analyse.service';
+import { Analyse } from '../../analyses/models/analyse.model';
 
 interface PraticienOption {
   id: string;
@@ -167,9 +169,13 @@ interface PraticienOption {
                   <span class="mb-1 block text-sm font-semibold text-ink-700">Analyse prescrite (Ordonnance médicale) *</span>
                   <select class="field" [(ngModel)]="analyseId" name="analyse" required>
                     <option [ngValue]="null">-- Choisir votre prescription médicale --</option>
-                    <option [ngValue]="2">Analyse #2 · NFS (Bilan sanguin complet) · Prescrit par Dr Karim</option>
-                    <option [ngValue]="1">Analyse #1 · Glycémie à jeun · Prescrit par Dr Karim</option>
+                    @for (a of analysesEnAttente(); track a.id) {
+                      <option [ngValue]="a.id">Analyse #{{ a.id }} · {{ a.typeAnalyse }} · Prescrite par {{ a.medecinId }}</option>
+                    }
                   </select>
+                  @if (analysesEnAttente().length === 0) {
+                    <span class="mt-1 block text-xs text-amber-700">Aucune analyse en attente : votre médecin doit d'abord en demander une en consultation.</span>
+                  }
                 </label>
               } @else {
                 <label class="block">
@@ -300,6 +306,10 @@ export class EspacePatientComponent {
   protected confirmation = signal<string | null>(null);
   protected erreur = signal<string | null>(null);
 
+  // Analyses du patient encore EN_ATTENTE (analyse-service) : les seules réservables au laboratoire
+  private analyses = inject(AnalyseService);
+  protected analysesEnAttente = signal<Analyse[]>([]);
+
   protected mesRdv = signal<RendezVous[]>([]);
   protected chargement = signal(true);
 
@@ -354,8 +364,9 @@ export class EspacePatientComponent {
         this.rafraichir();
         if (praticien) this.selectionnerPraticien(praticien);
       },
-      error: () => {
-        this.erreur.set('Impossible de confirmer ce rendez-vous. Le créneau est peut-être déjà réservé.');
+      error: (e: { error?: { detail?: string } }) => {
+        // Message du serveur (Problem Details) : créneau déjà réservé, analyse non EN_ATTENTE, service indisponible…
+        this.erreur.set(e?.error?.detail ?? 'Impossible de confirmer ce rendez-vous. Le créneau est peut-être déjà réservé.');
         this.envoi.set(false);
       }
     });
@@ -378,6 +389,10 @@ export class EspacePatientComponent {
     if (!patientId) return;
 
     this.chargement.set(true);
+    this.analyses.duPatient(patientId).subscribe({
+      next: liste => this.analysesEnAttente.set(liste.filter(a => a.statut === 'EN_ATTENTE')),
+      error: () => this.analysesEnAttente.set([])
+    });
     this.api.parPatient(patientId).subscribe(rdvs => {
       this.mesRdv.set(rdvs);
       this.chargement.set(false);

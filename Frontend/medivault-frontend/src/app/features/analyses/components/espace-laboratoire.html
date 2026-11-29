@@ -1,0 +1,177 @@
+<!-- Chiffres du laboratoire -->
+<section class="mt-4 grid gap-4 sm:grid-cols-3">
+  <button type="button" class="card card-hover enter flex items-center gap-4 p-5 text-left" (click)="onglet.set('atraiter')">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-aqua-50 text-aqua-600"><mv-icon name="flask" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ aTraiter().length }}</p><p class="mt-1 text-sm text-ink-500">Analyses à traiter</p></div>
+  </button>
+  <button type="button" class="card card-hover enter flex items-center gap-4 p-5 text-left [animation-delay:70ms]" (click)="onglet.set('historique')">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><mv-icon name="check" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ traitees().length }}</p><p class="mt-1 text-sm text-ink-500">Résultats publiés</p></div>
+  </button>
+  <div class="card enter flex items-center gap-4 p-5 [animation-delay:140ms]">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-rose-50 text-rose-600"><mv-icon name="activity" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ anomaliesDuMois() }}</p><p class="mt-1 text-sm text-ink-500">Valeurs hors normes publiées</p></div>
+  </div>
+</section>
+
+@if (succes()) {
+  <p class="card enter mt-4 flex items-start gap-3 p-4 text-sm text-emerald-700" role="status">
+    <mv-icon name="check" [size]="18" class="mt-0.5 shrink-0" /> {{ succes() }}
+  </p>
+}
+
+<div class="mt-4 grid gap-4 {{ selection() ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]' : '' }}">
+  <!-- Liste : à traiter / historique -->
+  <section class="card enter overflow-hidden [animation-delay:200ms]">
+    <div class="flex flex-col gap-4 border-b border-ink-100 p-5 lg:flex-row lg:items-center">
+      <div class="mr-auto">
+        <h3 class="text-lg font-bold text-ink-900">Analyses · {{ nomCourt(laboratoireId) }}</h3>
+        <p class="text-sm text-ink-400">Affectées par les rendez-vous confirmés au laboratoire.</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5 rounded-full bg-ink-50 p-1">
+        <button type="button" (click)="onglet.set('atraiter')" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ onglet() === 'atraiter' ? 'bg-white text-ink-900 shadow' : 'text-ink-500 hover:text-ink-900' }}">À traiter ({{ aTraiter().length }})</button>
+        <button type="button" (click)="onglet.set('historique')" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ onglet() === 'historique' ? 'bg-white text-ink-900 shadow' : 'text-ink-500 hover:text-ink-900' }}">Historique ({{ traitees().length }})</button>
+      </div>
+      <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="charger()"><mv-icon name="refresh" [size]="15" /> Actualiser</button>
+    </div>
+
+    @if (chargement()) {
+      <p class="p-8 text-center text-sm text-ink-400">Chargement des analyses…</p>
+    } @else if (onglet() === 'atraiter') {
+      @if (aTraiter().length === 0) {
+        <div class="p-10 text-center">
+          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink-50 text-ink-400"><mv-icon name="flask" [size]="24" /></div>
+          <p class="mt-3 font-semibold text-ink-900">Aucune analyse à traiter</p>
+          <p class="mt-1 text-sm text-ink-400">Une analyse arrive ici quand un patient confirme un rendez-vous dans votre laboratoire.</p>
+        </div>
+      } @else {
+        <ul class="divide-y divide-ink-100">
+          @for (a of aTraiter(); track a.id) {
+            <li class="flex flex-wrap items-center gap-4 p-5 transition {{ selection()?.id === a.id ? 'bg-aqua-50/60' : 'hover:bg-ink-50/60' }}">
+              <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-aqua-50 text-aqua-600 font-mono text-xs font-bold">#{{ a.id }}</div>
+              <div class="mr-auto min-w-0">
+                <p class="font-semibold text-ink-900">{{ a.typeAnalyse }}</p>
+                <p class="mt-0.5 text-sm text-ink-500">
+                  Patient <b>{{ a.patientId }}</b> · prescrit par {{ a.medecinId }} · demandé le {{ a.dateDemande | date: 'dd/MM/yyyy' }}
+                </p>
+              </div>
+              <span class="chip {{ statuts[a.statut].classe }} px-3 py-1 text-xs font-bold"><mv-icon [name]="statuts[a.statut].icone" [size]="13" /> {{ statuts[a.statut].libelle }}</span>
+              <button class="btn btn-primary px-4 py-2 text-sm" type="button" (click)="choisir(a)">
+                <mv-icon name="edit" [size]="15" /> Saisir le résultat
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    } @else {
+      @if (traitees().length === 0) {
+        <p class="p-8 text-center text-sm text-ink-400">Aucun résultat publié pour le moment.</p>
+      } @else {
+        <ul class="divide-y divide-ink-100">
+          @for (a of traitees(); track a.id) {
+            <li class="p-5">
+              <div class="flex flex-wrap items-center gap-3">
+                <p class="mr-auto font-semibold text-ink-900">#{{ a.id }} · {{ a.typeAnalyse }}
+                  <span class="font-normal text-ink-400">· {{ a.patientId }} · {{ a.dateResultat | date: 'dd/MM/yyyy HH:mm' }}</span></p>
+                @if (anomalies(a); as n) {
+                  <span class="chip bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700"><mv-icon name="alert" [size]="13" /> {{ n }} hors normes</span>
+                } @else {
+                  <span class="chip bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700"><mv-icon name="check" [size]="13" /> Normal</span>
+                }
+              </div>
+              <div class="mt-3 flex flex-wrap gap-2">
+                @for (r of a.resultats; track r.id) {
+                  <span class="chip {{ interpretations[r.interpretation].classe }} px-3 py-1 text-xs">
+                    {{ r.parametre }} : <b>{{ r.valeur }} {{ r.unite }}</b> ({{ r.valeurReference }})
+                  </span>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+
+  <!-- Formulaire de saisie des résultats -->
+  @if (selection(); as a) {
+    <form class="card enter p-6" (ngSubmit)="enregistrer()" #f="ngForm">
+      <div class="flex items-start gap-3">
+        <div class="mr-auto">
+          <p class="font-mono text-xs text-aqua-600">POST /api/analyses/{{ a.id }}/resultats</p>
+          <h3 class="mt-1 text-lg font-bold text-ink-900">Résultat · {{ a.typeAnalyse }}</h3>
+          <p class="text-sm text-ink-400">Patient {{ a.patientId }} · analyse n°{{ a.id }} · consultation n°{{ a.consultationId }}</p>
+        </div>
+        <button type="button" class="btn btn-soft px-3 py-2 text-sm" (click)="fermer()" aria-label="Fermer"><mv-icon name="x" [size]="15" /></button>
+      </div>
+
+      <!-- Erreur du serveur : refus (403) ou service indisponible (503) -->
+      @if (erreur(); as e) {
+        <div class="mt-4 flex items-start gap-3 rounded-2xl p-4 text-sm {{ e.nature === 'refus' ? 'bg-rose-50 text-rose-800' : e.nature === 'indisponible' ? 'bg-amber-50 text-amber-800' : 'bg-ink-50 text-ink-700' }}" role="alert">
+          <mv-icon [name]="e.nature === 'refus' ? 'octagon' : e.nature === 'indisponible' ? 'server' : 'alert'" [size]="18" class="mt-0.5 shrink-0" />
+          <div>
+            <p class="font-bold">{{ e.titre }}</p>
+            <p class="mt-0.5">{{ e.detail }}</p>
+            @if (e.nature === 'indisponible') {
+              <p class="mt-1 text-xs opacity-80">Rien n'a été enregistré : un résultat n'est jamais publié sans vérification. Réessayez dans un instant.</p>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="mt-5 space-y-3">
+        @for (l of lignes; track $index; let i = $index) {
+          <div class="rounded-2xl bg-ink-50/70 p-4">
+            <div class="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <label class="text-sm text-ink-500">Paramètre
+                <input class="field mt-1" [name]="'parametre' + i" [(ngModel)]="l.parametre" required placeholder="Glycémie">
+              </label>
+              <label class="text-sm text-ink-500">Valeur
+                <input class="field mt-1" type="number" step="any" [name]="'valeur' + i" [(ngModel)]="l.valeur" required placeholder="1.30">
+              </label>
+              <label class="text-sm text-ink-500">Unité
+                <input class="field mt-1" [name]="'unite' + i" [(ngModel)]="l.unite" required placeholder="g/L">
+              </label>
+            </div>
+            <div class="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+              <label class="text-sm text-ink-500">Référence min
+                <input class="field mt-1" type="number" step="any" [name]="'referenceMin' + i" [(ngModel)]="l.referenceMin" required placeholder="0.70">
+              </label>
+              <label class="text-sm text-ink-500">Référence max
+                <input class="field mt-1" type="number" step="any" [name]="'referenceMax' + i" [(ngModel)]="l.referenceMax" required placeholder="1.10">
+              </label>
+              @if (interpreter(l); as it) {
+                <span class="chip {{ interpretations[it].classe }} mb-1 px-3 py-1.5 text-xs font-bold">{{ interpretations[it].libelle }}</span>
+              } @else {
+                <span class="chip mb-1 bg-white px-3 py-1.5 text-xs text-ink-400">—</span>
+              }
+              <button type="button" class="btn btn-soft mb-0.5 px-3 py-2 text-sm" (click)="retirerLigne(i)" [disabled]="lignes.length === 1" aria-label="Retirer la ligne">
+                <mv-icon name="trash" [size]="15" />
+              </button>
+            </div>
+            @if (l.referenceMin != null && l.referenceMax != null && l.referenceMin > l.referenceMax) {
+              <p class="mt-2 text-xs text-rose-700">La référence min dépasse la référence max.</p>
+            }
+          </div>
+        }
+      </div>
+
+      <button type="button" class="mt-3 text-sm font-semibold text-aqua-700 hover:underline" (click)="ajouterLigne()">
+        <mv-icon name="plus" [size]="14" /> Ajouter un paramètre
+      </button>
+
+      <div class="mt-5 rounded-2xl border border-ink-100 p-4 text-xs text-ink-500">
+        <p class="font-semibold text-ink-700"><mv-icon name="shield-check" [size]="13" /> Vérifications avant l'enregistrement</p>
+        <ol class="mt-2 list-decimal space-y-1 pl-5">
+          <li>L'analyse est au laboratoire (EN_COURS) et c'est bien le vôtre (RG7, RG10).</li>
+          <li><b>user-service</b> : votre compte est un laboratoire actif.</li>
+          <li><b>dossier-service</b> : votre accès au dossier du patient est toujours actif.</li>
+        </ol>
+      </div>
+
+      <button class="btn btn-primary mt-5 w-full px-5 py-3 text-sm" type="submit" [disabled]="f.invalid || !lignesValides() || envoi()">
+        <mv-icon name="check" [size]="16" /> {{ envoi() ? 'Vérification et enregistrement…' : 'Publier le résultat' }}
+      </button>
+    </form>
+  }
+</div>

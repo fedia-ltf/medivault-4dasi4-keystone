@@ -81,6 +81,7 @@ medivault:
       rendezvous-confirme: rendezvous.confirme
       rendezvous-annule: rendezvous.annule
       resultat-disponible: resultat.disponible
+      analyse-affectee: analyse.affectee
 
 springdoc:
   swagger-ui:

@@ -116,7 +116,7 @@ Chaque microservice dispose d'au moins une communication **synchrone** et d'une 
 | `ordonnance-service` | `dossier-service` : allergies du patient ; `medicament-service` : compatibilité | `OrdonnanceCreee` | `OrdonnanceDelivree` (statut DELIVREE) |
 | `medicament-service` | `ordonnance-service` : ordonnances actives contenant le médicament | `MedicamentRetire` | `OrdonnanceDelivree` (statistiques de consommation) |
 | `pharmacie-service` | `ordonnance-service` : ordonnance valide et non délivrée ? | `OrdonnanceDelivree` | `MedicamentRetire` (blocage de la délivrance) |
-| `analyse-service` | `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (analyse EN_COURS) |
+| `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (analyse EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
 | `rendezvous-service` | `user-service` : jours et heures de travail du médecin ou du laboratoire | `RendezVousConfirme` | `ConsultationAjoutee` (rendez-vous terminé) |
 
 ### Événements métier
@@ -129,6 +129,7 @@ Chaque microservice dispose d'au moins une communication **synchrone** et d'une 
 | `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | user | ordonnanceId, code, patientId |
 | `OrdonnanceDelivree` | `ordonnance.delivree` | pharmacie | ordonnance, dossier, medicament | ordonnanceId, patientId, lignesDelivrees, type |
 | `MedicamentRetire` | `medicament.retire` | medicament | pharmacie | medicamentId, motif, date |
+| `AnalyseAffectee` | `analyse.affectee` | analyse | notification (laboratoire, médecin) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, rendezVousId, date |
 | `ResultatDisponible` | `resultat.disponible` | analyse | dossier, user | analyseId, patientId, laboratoireId, typeAnalyse |
 | `RendezVousConfirme` | `rendezvous.confirme` | rendezvous | user, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, date |
 
@@ -147,6 +148,7 @@ Appels synchrones : un disjoncteur et une méthode de repli (Resilience4j) prenn
 | ordonnance → dossier / medicament | Ordonnance enregistrée « EN_ATTENTE_VERIFICATION », non délivrable |
 | medicament → ordonnance | Retrait publié quand même ; liste des ordonnances recalculée plus tard |
 | pharmacie → ordonnance | Délivrance refusée (503), nouvel essai proposé |
+| analyse → user | Saisie du résultat refusée (503) ; compte inconnu, non LABORANTIN ou désactivé : 403 |
 | analyse → dossier | Saisie du résultat refusée (503) |
 | rendezvous → user | Créneaux non générés, message « réessayer plus tard » |
 

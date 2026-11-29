@@ -25,7 +25,7 @@ export class Topbar {
   protected heure = signal(new Date());
 
   protected readonly notifications = [
-    { icon: 'alert', ton: 'text-amber-600 bg-amber-50', titre: 'Interaction GRAVE détectée', texte: 'Coumadine + Advil · ordonnance ORD-A7F3', quand: 'il y a 4 min' },
+    { icon: 'alert', ton: 'text-amber-600 bg-amber-50', titre: 'Interaction GRAVE détectée', texte: 'Coumadine + Advil · ordonnance ORD-2026-0003', quand: 'il y a 4 min' },
     { icon: 'check', ton: 'text-emerald-600 bg-emerald-50', titre: 'Ordonnance délivrée', texte: 'Pharmacie Centrale · Ahmed T.', quand: 'il y a 22 min' },
     { icon: 'flask', ton: 'text-iris-500 bg-indigo-50', titre: 'Résultat disponible', texte: 'Bilan lipidique · Sarra M.', quand: 'il y a 1 h' }
   ];

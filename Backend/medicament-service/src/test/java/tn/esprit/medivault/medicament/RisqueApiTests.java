@@ -142,7 +142,7 @@ class RisqueApiTests extends ApiTestBase {
         quota("1", m, 5);
         // deux ventes refusées (quota dépassé) : 2 avertissements -> suspension (RG3)
         for (int i = 0; i < 2; i++) {
-            mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 10)))
+            mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 10)))
                     .andExpect(status().isConflict());
         }
         // 2 refus (24) + 2 avertissements (30) + suspension (25) = 79

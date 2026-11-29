@@ -9,13 +9,15 @@ import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
 import { EtapeVente, ResultatVente } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
+import { Regle } from '../../../../shared/regle';
+import { REGEX, format } from '../../../../shared/validation';
 
 // Espace du pharmacien : il déclare ses ventes de médicaments sensibles et suit ses quotas du mois.
 // Il ne crée ni ne modifie aucun médicament ni quota.
 @Component({
   selector: 'mv-pharmacien',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon, Regle],
   templateUrl: './pharmacien-page.html'
 })
 export class PharmacienPage {
@@ -28,9 +30,10 @@ export class PharmacienPage {
   protected etapes = signal<EtapeVente[]>([]);
 
   protected form = this.fb.group({
-    ordonnanceCode: ['', [Validators.required, Validators.pattern(/^ORD-[A-Za-z0-9-]{3,}$/i)]],
+    // même format que les codes d'ordonnance-service : ORD-année-numéro (les espaces autour sont ignorés)
+    ordonnanceCode: ['', [Validators.required, format(REGEX.codeOrdonnance, 'formatCode')]],
     medicamentId: [null as number | null, Validators.required],
-    quantite: [1, [Validators.required, Validators.min(1)]]
+    quantite: [1, [Validators.required, Validators.min(1), Validators.max(1000), Validators.pattern(/^\d+$/)]]
   });
 
   // ---------- Mes données ----------
@@ -72,15 +75,26 @@ export class PharmacienPage {
   protected msg(c: AbstractControl | null) {
     if (!c || !(c.touched || c.dirty) || !c.errors) return '';
     if (c.errors['required']) return 'Ce champ est obligatoire.';
-    if (c.errors['pattern']) return 'Format attendu : ORD-A7F3';
+    if (c.errors['formatCode']) return 'Format attendu : ORD-2026-0001 (ORD-année-numéro).';
     if (c.errors['min']) return 'La quantité doit être au moins 1.';
+    if (c.errors['max']) return 'Au plus 1 000 boîtes par vente.';
+    if (c.errors['pattern']) return 'Un nombre entier, sans virgule.';
     return 'Valeur invalide.';
   }
   protected date(v: string) { return new Date(v); }
   protected codeDe(id: number) { return this.s.codeOrdonnance(id); }
 
   /** Vérifie les règles puis enregistre : les étapes apparaissent l'une après l'autre */
+  /** Code saisi ou collé : sans espaces autour, en majuscules (« ord-2026-0001 » devient « ORD-2026-0001 ») */
+  protected nettoyerCode() {
+    const c = this.form.controls.ordonnanceCode;
+    const propre = (c.value ?? '').trim().toUpperCase();
+    if (propre !== c.value) c.setValue(propre);
+  }
+  protected codeOk() { return this.form.controls.ordonnanceCode.valid; }
+
   protected declarer() {
+    this.nettoyerCode();
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     this.envoi.set(true);

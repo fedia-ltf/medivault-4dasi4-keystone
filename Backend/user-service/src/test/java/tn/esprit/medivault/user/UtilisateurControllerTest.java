@@ -32,7 +32,7 @@ class UtilisateurControllerTest {
     private IUtilisateurService service;
 
     private static final String PATIENT = """
-            {"nom":"Ben Ali","prenom":"Ahmed","email":"ahmed@test.tn","motDePasse":"motdepasse","role":"PATIENT"}
+            {"nom":"Ben Ali","prenom":"Ahmed","email":"ahmed@test.tn","motDePasse":"Motdepasse1!","role":"PATIENT"}
             """;
 
     @Test

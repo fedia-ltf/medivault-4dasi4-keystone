@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AuthService } from '../../core/auth.service';
 import { AuthLayout } from './auth-layout';
+import { emailValide } from '../../shared/validation';
 
 // « Mot de passe oublié » : on saisit son e-mail, Keycloak envoie un lien (valable 30 minutes) pour choisir un nouveau mot de passe.
 // La réponse est la même que le compte existe ou non : on ne révèle pas quelles adresses ont un compte.
@@ -92,8 +93,8 @@ export class MotDePasseOubliePage {
   protected secoue = signal(false);
 
   protected envoyer() {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) {
-      this.erreur.set('Adresse e-mail invalide.');
+    if (!emailValide(this.email)) {
+      this.erreur.set('Adresse e-mail invalide : format nom@domaine.com.');
       this.secoue.set(true);
       setTimeout(() => this.secoue.set(false), 650);
       return;

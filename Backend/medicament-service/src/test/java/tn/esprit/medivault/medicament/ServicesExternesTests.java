@@ -34,9 +34,9 @@ class ServicesExternesTests extends ApiTestBase {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         Attribution quota = quota("1", m, 50);
         when(verification.pharmacieActive("1")).thenReturn(true);
-        when(verification.ordonnance("ORD-A7F3")).thenThrow(new ServiceIndisponibleException("ordonnance-service", null));
+        when(verification.ordonnance("ORD-2026-0101")).thenThrow(new ServiceIndisponibleException("ordonnance-service", null));
 
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 2)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 2)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.title").value("Service indisponible"));
         assertEquals(0, ventes.count());
@@ -50,7 +50,7 @@ class ServicesExternesTests extends ApiTestBase {
         quota("1", m, 50);
         when(verification.pharmacieActive("1")).thenThrow(new ServiceIndisponibleException("user-service", null));
 
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 2)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 2)))
                 .andExpect(status().isServiceUnavailable());
         assertEquals(0, ventes.count());
     }

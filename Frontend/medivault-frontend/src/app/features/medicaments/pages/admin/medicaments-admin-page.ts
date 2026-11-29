@@ -28,10 +28,12 @@ const normaliser = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 // Espace administrateur : catalogue des médicaments sensibles, quotas des pharmacies et ventes.
 // L'admin gère tout (CRUD) ; les formulaires sont des Reactive Forms avec validation.
+import { Regle } from '../../../../shared/regle';
+import { REGEX, format } from '../../../../shared/validation';
 @Component({
   selector: 'mv-medicaments-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge, Regle],
   templateUrl: './medicaments-admin-page.html'
 })
 export class MedicamentsAdminPage {
@@ -87,21 +89,22 @@ export class MedicamentsAdminPage {
 
   // ---------- Formulaires (Reactive Forms) ----------
   protected formMed = this.fb.nonNullable.group({
-    nomCommercial: ['', [Validators.required, Validators.minLength(2)]],
-    dci: ['', [Validators.required, Validators.minLength(2)]],
+    // mêmes règles que medicament-service (MedicamentSensibleDtos.Requete)
+    nomCommercial: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120), format(REGEX.contientLettre, 'lettre')]],
+    dci: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120), format(REGEX.lettres, 'lettres')]],
     categorie: ['' as Categorie | '', Validators.required],
-    description: ['', [Validators.required, Validators.minLength(10)]],
-    precautions: ['', [Validators.required, Validators.minLength(5)]]
+    description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(1000)]],
+    precautions: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(1000)]]
   });
   protected formLot = this.fb.group({
     medicamentId: [null as number | null, Validators.required],
-    mois: [this.s.moisCourant, Validators.required],
-    quantite: [null as number | null, [Validators.required, Validators.min(1)]],
+    mois: [this.s.moisCourant, [Validators.required, (c: AbstractControl) => (c.value && c.value < this.s.moisCourant ? { moisPasse: true } : null)]],
+    quantite: [null as number | null, [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)]],
     pharmacieIds: [[] as number[], auMoinsUn],
     // l'administrateur choisit : le quota revient chaque mois, ou seulement pour ce mois
     renouvelable: [false]
   });
-  protected formQuota = this.fb.nonNullable.group({ quantite: [1, [Validators.required, Validators.min(1)]], renouvelable: [false] });
+  protected formQuota = this.fb.nonNullable.group({ quantite: [1, [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)]], renouvelable: [false] });
   private lotValeurs = toSignal(this.formLot.valueChanges, { initialValue: this.formLot.getRawValue() });
 
   // ---------- Données affichées ----------
@@ -188,7 +191,13 @@ export class MedicamentsAdminPage {
     if (!c || !(c.touched || c.dirty) || !c.errors) return '';
     if (c.errors['required']) return 'Ce champ est obligatoire.';
     if (c.errors['minlength']) return `Au moins ${c.errors['minlength'].requiredLength} caractères.`;
+    if (c.errors['maxlength']) return `Au plus ${c.errors['maxlength'].requiredLength} caractères.`;
+    if (c.errors['lettre']) return 'Le nom doit contenir des lettres (pas seulement des chiffres).';
+    if (c.errors['lettres']) return 'Lettres seulement : pas de chiffres ni de symboles.';
     if (c.errors['min']) return 'La valeur doit être supérieure à 0.';
+    if (c.errors['max']) return `Au plus ${c.errors['max'].max.toLocaleString('fr-FR')} boîtes.`;
+    if (c.errors['pattern']) return 'Un nombre entier, sans virgule.';
+    if (c.errors['moisPasse']) return 'Le mois ne peut pas être déjà passé.';
     if (c.errors['vide']) return 'Sélectionnez au moins une pharmacie.';
     return 'Valeur invalide.';
   }

@@ -142,7 +142,7 @@ class PrevisionApiTests extends ApiTestBase {
         quota("1", m, 10);
 
         for (int quantite : new int[]{7, 1, 1}) {      // 70 % : rien ; 80 % : ALERTE ; 90 % : déjà signalé
-            mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), quantite)))
+            mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), quantite)))
                     .andExpect(status().isCreated());
         }
 
@@ -161,7 +161,7 @@ class PrevisionApiTests extends ApiTestBase {
     void sousLeSeuilAucuneAlerte() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         quota("1", m, 100);
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 10)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 10)))
                 .andExpect(status().isCreated());
         verify(rabbitTemplate, never()).convertAndSend(eq("medivault.events"), eq("quota.bientot.epuise"), org.mockito.ArgumentMatchers.any(Object.class));
     }

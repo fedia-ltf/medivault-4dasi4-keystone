@@ -49,7 +49,22 @@ class MedicamentSensibleApiTests extends ApiTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erreurs.nomCommercial").exists())
                 .andExpect(jsonPath("$.erreurs.dci").exists())
-                .andExpect(jsonPath("$.erreurs.categorie").exists());
+                .andExpect(jsonPath("$.erreurs.categorie").exists())
+                .andExpect(jsonPath("$.erreurs.description").exists())
+                .andExpect(jsonPath("$.erreurs.precautions").exists());
+    }
+
+    // mêmes règles que le formulaire : DCI en lettres seulement, nom avec des lettres, textes assez longs
+    @Test
+    void reglesDeSaisieRenvoient400() throws Exception {
+        mvc.perform(post("/api/medicaments-sensibles").contentType(MediaType.APPLICATION_JSON)
+                        .content(CORPS.replace("\"Buprénorphine\"", "\"Bupre123\"").replace("Subutex 8 mg", "1234")
+                                .replace("Traitement de substitution", "court").replace("Pas d'alcool", "non")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erreurs.dci").exists())
+                .andExpect(jsonPath("$.erreurs.nomCommercial").exists())
+                .andExpect(jsonPath("$.erreurs.description").exists())
+                .andExpect(jsonPath("$.erreurs.precautions").exists());
     }
 
     @Test

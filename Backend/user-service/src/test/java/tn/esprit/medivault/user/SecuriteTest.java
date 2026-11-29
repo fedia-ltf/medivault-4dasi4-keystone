@@ -53,7 +53,7 @@ class SecuriteTest {
     private IAuthService authService;
 
     private static final String NOUVEAU_COMPTE = """
-            {"nom":"Ben Ali","prenom":"Ahmed","email":"ahmed@test.tn","motDePasse":"motdepasse1","role":"PATIENT"}
+            {"nom":"Ben Ali","prenom":"Ahmed","email":"ahmed@test.tn","motDePasse":"Motdepasse1!","role":"PATIENT"}
             """;
 
     /** Fabrique l'en-tête « Authorization » d'une personne ayant ce rôle. */

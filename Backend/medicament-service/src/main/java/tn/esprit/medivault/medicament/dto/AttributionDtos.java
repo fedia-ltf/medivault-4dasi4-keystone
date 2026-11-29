@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -20,7 +21,7 @@ public final class AttributionDtos {
             @NotBlank(message = "La pharmacie est obligatoire") String pharmacieId,
             @NotNull(message = "Le médicament est obligatoire") Long medicamentId,
             @NotNull(message = "Le mois est obligatoire") YearMonth mois,
-            @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
+            @Min(value = 1, message = "La quantité doit être d'au moins 1") @Max(value = 10000, message = "Au plus 10000 boîtes") int quantiteAttribuee,
             // true : recréé automatiquement chaque mois ; absent ou false : seulement pour ce mois
             Boolean renouvelable) {
     }
@@ -28,7 +29,7 @@ public final class AttributionDtos {
     // Modifier un quota existant : la quantité, le statut et le renouvellement peuvent changer
     // (pharmacie, médicament et mois sont l'identité du quota). Un champ absent ne change pas.
     public record Modification(
-            @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
+            @Min(value = 1, message = "La quantité doit être d'au moins 1") @Max(value = 10000, message = "Au plus 10000 boîtes") int quantiteAttribuee,
             StatutAttribution statut,
             Boolean renouvelable) {
     }
@@ -37,7 +38,7 @@ public final class AttributionDtos {
     public record Lot(
             @NotNull(message = "Le médicament est obligatoire") Long medicamentId,
             @NotNull(message = "Le mois est obligatoire") YearMonth mois,
-            @Min(value = 1, message = "La quantité doit être d'au moins 1") int quantiteAttribuee,
+            @Min(value = 1, message = "La quantité doit être d'au moins 1") @Max(value = 10000, message = "Au plus 10000 boîtes") int quantiteAttribuee,
             @NotEmpty(message = "Choisissez au moins une pharmacie") List<@NotBlank String> pharmacieIds,
             Boolean renouvelable) {
     }

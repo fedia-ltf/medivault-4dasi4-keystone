@@ -5,13 +5,15 @@ import { Router, RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AuthService } from '../../core/auth.service';
 import { AuthLayout } from './auth-layout';
+import { CriteresMotDePasse, Regle } from '../../shared/regle';
+import { REGEX, emailValide, motDePasseValide, nomValide } from '../../shared/validation';
 
 // Inscription libre : on ne peut créer qu'un compte PATIENT. Les médecins, pharmaciens et laborantins
 // sont créés par l'administrateur. Après l'inscription, la connexion se fait automatiquement.
 @Component({
   selector: 'mv-inscription',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Icon, AuthLayout],
+  imports: [FormsModule, RouterLink, Icon, AuthLayout, Regle, CriteresMotDePasse],
   template: `
     <mv-auth-layout>
       <div class="enter">
@@ -23,34 +25,38 @@ import { AuthLayout } from './auth-layout';
       <form class="enter [animation-delay:150ms] mt-8 space-y-4" [class.shake]="secoue()" (ngSubmit)="valider()" novalidate>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block">
-            <span class="mb-1.5 block text-sm font-semibold text-ink-700">Prénom</span>
-            <input class="field" name="prenom" autocomplete="given-name" [(ngModel)]="prenom" />
+            <span class="mb-1.5 block text-sm font-semibold text-ink-700">Prénom <span class="text-rose-500">*</span></span>
+            <input class="field" name="prenom" autocomplete="given-name" maxlength="60" [(ngModel)]="prenom" />
+            <mv-regle class="mt-1.5" [ok]="nomOk(prenom)" texte="Lettres seulement, 2 caractères minimum" />
           </label>
           <label class="block">
-            <span class="mb-1.5 block text-sm font-semibold text-ink-700">Nom</span>
-            <input class="field" name="nom" autocomplete="family-name" [(ngModel)]="nom" />
+            <span class="mb-1.5 block text-sm font-semibold text-ink-700">Nom <span class="text-rose-500">*</span></span>
+            <input class="field" name="nom" autocomplete="family-name" maxlength="60" [(ngModel)]="nom" />
+            <mv-regle class="mt-1.5" [ok]="nomOk(nom)" texte="Lettres seulement, 2 caractères minimum" />
           </label>
         </div>
 
         <label class="block">
-          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Adresse e-mail</span>
+          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Adresse e-mail <span class="text-rose-500">*</span></span>
           <span class="relative block">
             <mv-icon name="mail" [size]="18" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
-            <input class="field pl-11" type="email" name="email" autocomplete="email" placeholder="prenom.nom&#64;exemple.tn" [(ngModel)]="email" />
+            <input class="field pl-11" type="email" name="email" autocomplete="email" placeholder="prenom.nom&#64;gmail.com" [(ngModel)]="email" />
           </span>
+          <mv-regle class="mt-1.5" [ok]="emailOk(email)" texte="Format nom&#64;domaine.com (ou .tn, .fr…)" />
         </label>
 
         <label class="block">
           <span class="mb-1.5 block text-sm font-semibold text-ink-700">Téléphone <span class="font-normal text-ink-400">(facultatif)</span></span>
           <input class="field" type="tel" name="tel" autocomplete="tel" placeholder="+216 20 111 222" [(ngModel)]="telephone" />
+          @if (telephone.trim()) { <mv-regle class="mt-1.5" [ok]="telephoneOk(telephone)" texte="8 à 15 chiffres (+ permis au début)" /> }
         </label>
 
         <label class="block">
-          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Mot de passe</span>
+          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Mot de passe <span class="text-rose-500">*</span></span>
           <span class="relative block">
             <mv-icon name="lock" [size]="18" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
             <input class="field pl-11 pr-12" [type]="voir() ? 'text' : 'password'" name="mdp" autocomplete="new-password"
-                   placeholder="8 caractères, une lettre et un chiffre" [(ngModel)]="motDePasse" />
+                   placeholder="Votre mot de passe" maxlength="72" [(ngModel)]="motDePasse" />
             <button type="button" (click)="voir.set(!voir())"
                     class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-ink-400 hover:bg-ink-50 hover:text-ink-700"
                     [attr.aria-label]="voir() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'">
@@ -60,9 +66,10 @@ import { AuthLayout } from './auth-layout';
         </label>
 
         <label class="block">
-          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Confirmer le mot de passe</span>
-          <input class="field" [type]="voir() ? 'text' : 'password'" name="confirmation" autocomplete="new-password" [(ngModel)]="confirmation" />
+          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Confirmer le mot de passe <span class="text-rose-500">*</span></span>
+          <input class="field" [type]="voir() ? 'text' : 'password'" name="confirmation" autocomplete="new-password" maxlength="72" [(ngModel)]="confirmation" />
         </label>
+        <mv-criteres-mot-de-passe [valeur]="motDePasse" [confirmation]="confirmation" />
 
         @if (erreur()) {
           <p class="enter flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
@@ -139,12 +146,17 @@ export class InscriptionPage {
     });
   }
 
+  // Mêmes règles que user-service (InscriptionRequest)
+  protected nomOk = nomValide;
+  protected emailOk = emailValide;
+  protected telephoneOk = (v: string) => REGEX.telephone.test(v.trim());
+
   private verifier(): string {
     if (!this.prenom.trim() || !this.nom.trim()) return 'Le prénom et le nom sont obligatoires.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) return 'Adresse e-mail invalide.';
-    if (this.telephone.trim() && !/^\+?[0-9 ]{8,15}$/.test(this.telephone.trim())) return 'Téléphone invalide (8 à 15 chiffres).';
-    if (this.motDePasse.length < 8) return 'Le mot de passe doit contenir au moins 8 caractères.';
-    if (!/[A-Za-z]/.test(this.motDePasse) || !/\d/.test(this.motDePasse)) return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
+    if (!nomValide(this.prenom) || !nomValide(this.nom)) return 'Le prénom et le nom ne contiennent que des lettres (2 caractères minimum).';
+    if (!emailValide(this.email)) return 'Adresse e-mail invalide : format nom@domaine.com.';
+    if (this.telephone.trim() && !this.telephoneOk(this.telephone)) return 'Téléphone invalide (8 à 15 chiffres).';
+    if (!motDePasseValide(this.motDePasse)) return 'Le mot de passe ne respecte pas tous les critères (voir la liste).';
     if (this.motDePasse !== this.confirmation) return 'Les deux mots de passe ne sont pas identiques.';
     return '';
   }

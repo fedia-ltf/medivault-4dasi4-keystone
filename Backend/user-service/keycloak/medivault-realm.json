@@ -18,7 +18,7 @@
   "rememberMe": true,
   "bruteForceProtected": true,
   "failureFactor": 8,
-  "passwordPolicy": "length(8) and digits(1)",
+  "passwordPolicy": "length(8) and maxLength(72) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1)",
   "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,

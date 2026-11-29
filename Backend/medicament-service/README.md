@@ -100,7 +100,7 @@ l'événement `QuotaBientotEpuise` (`quota.bientot.epuise`). Aucun autre service
 | Panne | Resilience4j + fallback → 503 ; RabbitMQ arrêté → la vente reste valide, l'échec est seulement journalisé |
 
 `medivault.integration.mode` dans `application.properties` :
-- `simule` (par défaut) : ordonnances et comptes fictifs, pour travailler seul (`ORD-A7F3`, `ORD-B219` valides ; `ORD-C884` seulement les médicaments 1 et 3 ; `ORD-D102` en attente ; `ORD-E410` délivrée ; pharmacie `off-…` inactive).
+- `simule` (par défaut) : ordonnances et comptes fictifs, pour travailler seul (`ORD-2026-0101`, `ORD-2026-0102` valides ; `ORD-2026-0103` seulement les médicaments 1 et 3 ; `ORD-2026-0104` en attente ; `ORD-2026-0105` délivrée ; pharmacie `off-…` inactive).
 - `reel` : vrais appels Feign (Eureka, ordonnance-service et user-service lancés).
 
 Contrats vérifiés dans le code des autres services : `GET /api/ordonnances/code/{code}` (champs `id`, `code`, `patientId`, `statut`, `lignes[medicamentId, quantite]`) dans la branche `feature/ordonnance-service`, et `GET /api/utilisateurs/{id}` (champ `actif`) dans le user-service. Pas encore testés ensemble (il faut MongoDB pour le user-service). Personne n'écoute encore les événements publiés par ce service.

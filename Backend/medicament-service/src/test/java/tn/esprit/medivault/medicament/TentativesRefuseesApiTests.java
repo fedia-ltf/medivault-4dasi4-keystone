@@ -25,7 +25,7 @@ class TentativesRefuseesApiTests extends ApiTestBase {
     void unQuotaEpuiseLaisseUneTrace() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         quota("1", m, 3);
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 5)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 5)))
                 .andExpect(status().isConflict());
 
         mvc.perform(get("/api/tentatives-refusees"))
@@ -34,7 +34,7 @@ class TentativesRefuseesApiTests extends ApiTestBase {
                 .andExpect(jsonPath("$[0].pharmacieId").value("1"))
                 .andExpect(jsonPath("$[0].medicamentId").value(m.getId()))
                 .andExpect(jsonPath("$[0].medicamentNom").value("Subutex 8 mg"))
-                .andExpect(jsonPath("$[0].ordonnanceCode").value("ORD-A7F3"))
+                .andExpect(jsonPath("$[0].ordonnanceCode").value("ORD-2026-0101"))
                 .andExpect(jsonPath("$[0].quantite").value(5))
                 .andExpect(jsonPath("$[0].motif").value("QUOTA_EPUISE"))
                 .andExpect(jsonPath("$[0].detail", containsString("Quota du mois insuffisant")))
@@ -49,11 +49,11 @@ class TentativesRefuseesApiTests extends ApiTestBase {
         suspendue.setStatut(StatutAttribution.SUSPENDUE);
         attributions.save(suspendue);
 
-        vendre("off-1", "ORD-A7F3", m.getId(), 1);   // pharmacie inactive
-        vendre("9", "ORD-A7F3", m.getId(), 1);       // aucun quota pour cette pharmacie
-        vendre("2", "ORD-A7F3", m.getId(), 1);       // quota suspendu
-        vendre("1", "ORD-D102", m.getId(), 1);       // ordonnance en attente : non justifiée
-        vendre("1", "ORD-INCONNUE", m.getId(), 1);   // ordonnance introuvable : non justifiée
+        vendre("off-1", "ORD-2026-0101", m.getId(), 1);   // pharmacie inactive
+        vendre("9", "ORD-2026-0101", m.getId(), 1);       // aucun quota pour cette pharmacie
+        vendre("2", "ORD-2026-0101", m.getId(), 1);       // quota suspendu
+        vendre("1", "ORD-2026-0104", m.getId(), 1);       // ordonnance en attente : non justifiée
+        vendre("1", "ORD-2026-9999", m.getId(), 1);   // ordonnance introuvable : non justifiée
 
         var motifs = tentatives.findAll().stream().map(TentativeRefusee::getMotif).toList();
         assertEquals(5, motifs.size());
@@ -66,14 +66,14 @@ class TentativesRefuseesApiTests extends ApiTestBase {
     void uneVenteAccepteeNeLaisseAucuneTrace() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         quota("1", m, 50);
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 5)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 5)))
                 .andExpect(status().isCreated());
         assertEquals(0, tentatives.count());
     }
 
     @Test
     void unMedicamentInconnuNeLaisseAucuneTrace() throws Exception {
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", 999L, 1)))
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", 999L, 1)))
                 .andExpect(status().isNotFound());
         assertEquals(0, tentatives.count());
     }
@@ -83,8 +83,8 @@ class TentativesRefuseesApiTests extends ApiTestBase {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         quota("1", m, 1);
         quota("2", m, 50);
-        vendre("1", "ORD-A7F3", m.getId(), 5);       // quota épuisé (pharmacie 1)
-        vendre("2", "ORD-D102", m.getId(), 1);       // ordonnance non justifiée (pharmacie 2)
+        vendre("1", "ORD-2026-0101", m.getId(), 5);       // quota épuisé (pharmacie 1)
+        vendre("2", "ORD-2026-0104", m.getId(), 1);       // ordonnance non justifiée (pharmacie 2)
 
         mvc.perform(get("/api/tentatives-refusees").param("pharmacieId", "2"))
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -104,8 +104,8 @@ class TentativesRefuseesApiTests extends ApiTestBase {
     void lesPlusRecentsSontEnPremier() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         quota("1", m, 1);
-        vendre("1", "ORD-A7F3", m.getId(), 5);
-        vendre("1", "ORD-A7F3", m.getId(), 7);
+        vendre("1", "ORD-2026-0101", m.getId(), 5);
+        vendre("1", "ORD-2026-0101", m.getId(), 7);
         mvc.perform(get("/api/tentatives-refusees"))
                 .andExpect(jsonPath("$[0].quantite").value(7))
                 .andExpect(jsonPath("$[1].quantite").value(5));

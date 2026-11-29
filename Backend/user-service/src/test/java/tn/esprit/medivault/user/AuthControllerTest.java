@@ -46,7 +46,7 @@ class AuthControllerTest {
         when(service.connexion(any())).thenReturn(new SessionResponse("acces", "refresh", 900, 1800, "Bearer", patient()));
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"ahmed@test.tn\",\"motDePasse\":\"Secret123\"}"))
+                        .content("{\"email\":\"ahmed@test.tn\",\"motDePasse\":\"Secret123!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("acces"))
                 .andExpect(jsonPath("$.refreshToken").value("refresh"))
@@ -85,7 +85,7 @@ class AuthControllerTest {
         when(service.connexion(any())).thenThrow(new CompteInaccessibleException("Ce compte est désactivé."));
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123\"}"))
+                        .content("{\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123!\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -94,7 +94,7 @@ class AuthControllerTest {
         when(service.connexion(any())).thenThrow(new KeycloakIndisponibleException("Keycloak est désactivé", null));
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123\"}"))
+                        .content("{\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123!\"}"))
                 .andExpect(status().isServiceUnavailable());
     }
 
@@ -103,19 +103,30 @@ class AuthControllerTest {
         when(service.inscription(any())).thenReturn(patient());
 
         mockMvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nom\":\"Ben Ali\",\"prenom\":\"Ahmed\",\"email\":\"ahmed@test.tn\",\"telephone\":\"+21620111222\",\"motDePasse\":\"Secret123\"}"))
+                        .content("{\"nom\":\"Ben Ali\",\"prenom\":\"Ahmed\",\"email\":\"ahmed@test.tn\",\"telephone\":\"+21620111222\",\"motDePasse\":\"Secret123!\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("PATIENT"));
     }
 
     @Test
     void inscription_motDePasseTropFaible_400() throws Exception {
-        for (String faible : new String[]{"court1", "motdepassesanschiffre", "12345678"}) {
+        for (String faible : new String[]{"court1", "motdepassesanschiffre", "12345678", "secret123!", "SECRET123!", "Secret123"}) {
             mockMvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"nom\":\"A\",\"prenom\":\"B\",\"email\":\"a@b.tn\",\"motDePasse\":\"" + faible + "\"}"))
+                            .content("{\"nom\":\"Ali\",\"prenom\":\"Badr\",\"email\":\"a@b.tn\",\"motDePasse\":\"" + faible + "\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.erreurs.motDePasse").exists());
         }
+    }
+
+    // nom/prénom en lettres seulement, e-mail au format nom@domaine.com
+    @Test
+    void inscription_nomAvecChiffresEtEmailSansDomaine_400() throws Exception {
+        mockMvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nom\":\"Ben4li\",\"prenom\":\"A\",\"email\":\"ahmed@gmail\",\"motDePasse\":\"Secret123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erreurs.nom").exists())
+                .andExpect(jsonPath("$.erreurs.prenom").exists())
+                .andExpect(jsonPath("$.erreurs.email").exists());
     }
 
     @Test
@@ -124,7 +135,7 @@ class AuthControllerTest {
 
         // un visiteur qui essaie de s'inscrire « ADMIN » : le champ est ignoré, le service impose PATIENT
         mockMvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nom\":\"A\",\"prenom\":\"B\",\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123\",\"role\":\"ADMIN\"}"))
+                        .content("{\"nom\":\"Ali\",\"prenom\":\"Badr\",\"email\":\"a@b.tn\",\"motDePasse\":\"Secret123!\",\"role\":\"ADMIN\"}"))
                 .andExpect(status().isCreated());
         verify(service).inscription(any());
     }
@@ -151,15 +162,15 @@ class AuthControllerTest {
 
     @Test
     void reinitialiser_200_lienInvalide400_motDePasseFaible400() throws Exception {
-        when(service.reinitialiserMotDePasse("lien-ok", "Nouveau123")).thenReturn(new MessageResponse("modifié"));
-        when(service.reinitialiserMotDePasse("lien-mort", "Nouveau123"))
+        when(service.reinitialiserMotDePasse("lien-ok", "Nouveau123!")).thenReturn(new MessageResponse("modifié"));
+        when(service.reinitialiserMotDePasse("lien-mort", "Nouveau123!"))
                 .thenThrow(new tn.esprit.medivault.user.exceptions.LienInvalideException("Ce lien est invalide ou a expiré"));
 
         mockMvc.perform(post("/api/auth/reinitialiser-mot-de-passe").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"lien-ok\",\"nouveauMotDePasse\":\"Nouveau123\"}"))
+                        .content("{\"token\":\"lien-ok\",\"nouveauMotDePasse\":\"Nouveau123!\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.message").value("modifié"));
         mockMvc.perform(post("/api/auth/reinitialiser-mot-de-passe").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"lien-mort\",\"nouveauMotDePasse\":\"Nouveau123\"}"))
+                        .content("{\"token\":\"lien-mort\",\"nouveauMotDePasse\":\"Nouveau123!\"}"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/auth/reinitialiser-mot-de-passe").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"lien-ok\",\"nouveauMotDePasse\":\"abc\"}"))

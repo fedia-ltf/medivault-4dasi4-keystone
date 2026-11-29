@@ -287,7 +287,7 @@
           </div>
           @if (quotaEdite()?.id === q.a.id) {
             <form [formGroup]="formQuota" (ngSubmit)="enregistrerQuota()" class="enter mt-3 flex items-start gap-2">
-              <div class="flex-1"><input type="number" formControlName="quantite" class="field py-2" />
+              <div class="flex-1"><input type="number" formControlName="quantite" class="field py-2" min="1" max="10000" step="1" />
                 @if (msg(formQuota.controls.quantite); as e) { <p class="mt-1 text-xs text-rose-600">{{ e }}</p> }
                 <label class="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-600">
                   <input type="checkbox" formControlName="renouvelable" class="h-4 w-4 accent-[#2cc5b5]" /> Renouveler chaque mois</label></div>
@@ -348,10 +348,12 @@
   <mv-side-panel [titre]="enEdition() === null ? 'Nouveau médicament' : 'Modifier le médicament'" surtitre="medicament-service" (fermer)="formMedOuvert.set(false)">
     <form id="form-med" [formGroup]="formMed" (ngSubmit)="enregistrerMed()" class="space-y-5">
       <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Nom commercial *</span>
-        <input class="field" formControlName="nomCommercial" placeholder="Subutex 8 mg" />
+        <input class="field" formControlName="nomCommercial" placeholder="Subutex 8 mg" maxlength="120" />
+        <mv-regle class="mt-1.5" [ok]="formMed.controls.nomCommercial.valid" texte="2 à 120 caractères, avec des lettres (le dosage est permis : 8 mg)" />
         @if (msg(formMed.controls.nomCommercial); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
       <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">DCI (substance active) *</span>
-        <input class="field" formControlName="dci" placeholder="Buprénorphine" />
+        <input class="field" formControlName="dci" placeholder="Buprénorphine" maxlength="120" />
+        <mv-regle class="mt-1.5" [ok]="formMed.controls.dci.valid" texte="Lettres seulement, 3 caractères minimum" />
         @if (msg(formMed.controls.dci); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
 
       <fieldset>
@@ -365,14 +367,17 @@
             </button>
           }
         </div>
+        <mv-regle class="mt-2" [ok]="formMed.controls.categorie.valid" texte="Choisir une catégorie" />
         @if (msg(formMed.controls.categorie); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }
       </fieldset>
 
       <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Description (ce qu'il fait) *</span>
-        <textarea class="field min-h-[5.5rem]" formControlName="description" placeholder="Traitement de substitution des dépendances aux opioïdes…"></textarea>
+        <textarea class="field min-h-[5.5rem]" formControlName="description" placeholder="Traitement de substitution des dépendances aux opioïdes…" maxlength="1000"></textarea>
+        <mv-regle class="mt-1.5" [ok]="formMed.controls.description.valid" texte="Au moins 10 caractères" />
         @if (msg(formMed.controls.description); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
       <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Précautions *</span>
-        <textarea class="field min-h-[5.5rem]" formControlName="precautions" placeholder="Ne pas associer à l'alcool…"></textarea>
+        <textarea class="field min-h-[5.5rem]" formControlName="precautions" placeholder="Ne pas associer à l'alcool…" maxlength="1000"></textarea>
+        <mv-regle class="mt-1.5" [ok]="formMed.controls.precautions.valid" texte="Au moins 5 caractères" />
         @if (msg(formMed.controls.precautions); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
 
       <p class="flex gap-3 rounded-2xl bg-aqua-50 p-4 text-sm text-ink-700"><mv-icon name="shield-check" [size]="18" class="mt-0.5 shrink-0 text-aqua-600" /> Ce médicament sera vendu uniquement sur ordonnance valide et dans la limite du quota de chaque pharmacie.</p>
@@ -410,9 +415,10 @@
           <select class="field" formControlName="medicamentId"><option [ngValue]="null" disabled>Choisir un médicament</option>@for (m of s.medicaments(); track m.id) { <option [ngValue]="m.id">{{ m.nomCommercial }}</option> }</select>
           @if (msg(formLot.controls.medicamentId); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <div class="grid grid-cols-2 gap-3">
-          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Mois *</span><input type="month" class="field" formControlName="mois" />
+          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Mois *</span><input type="month" class="field" formControlName="mois" [min]="s.moisCourant" />
             @if (msg(formLot.controls.mois); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
-          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité *</span><input type="number" class="field" formControlName="quantite" placeholder="50" />
+          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité *</span><input type="number" class="field" formControlName="quantite" placeholder="50" min="1" max="10000" step="1" />
+            <mv-regle class="mt-1.5" [ok]="formLot.controls.quantite.valid" texte="Entier de 1 à 10 000" />
             @if (msg(formLot.controls.quantite); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         </div>
         <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-ink-100 px-4 py-3 transition hover:border-aqua-200">

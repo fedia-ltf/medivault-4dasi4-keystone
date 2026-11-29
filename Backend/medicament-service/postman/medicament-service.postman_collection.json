@@ -861,7 +861,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pharmacieId\": \"pharmacie-centrale\",\n  \"ordonnanceCode\": \"ORD-0000-9999\",\n  \"medicamentId\": \"{{medicamentId}}\",\n  \"quantite\": 1\n}",
+              "raw": "{\n  \"pharmacieId\": \"pharmacie-centrale\",\n  \"ordonnanceCode\": \"ORD-2026-9998-9999\",\n  \"medicamentId\": \"{{medicamentId}}\",\n  \"quantite\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"

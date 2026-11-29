@@ -17,12 +17,17 @@ import java.util.List;
  * (contrôlés dans le service) et ignorés pour un PATIENT ou un ADMIN.
  */
 public record UtilisateurRequest(
-        @NotBlank(message = "le nom est obligatoire") @Size(max = 60) String nom,
-        @NotBlank(message = "le prénom est obligatoire") @Size(max = 60) String prenom,
-        @NotBlank(message = "l'email est obligatoire") @Email(message = "email invalide") String email,
+        // mêmes règles que l'inscription (voir AuthDtos)
+        @NotBlank(message = "le nom est obligatoire") @Size(min = 2, max = 60, message = "le nom fait de 2 à 60 caractères")
+        @Pattern(regexp = AuthDtos.LETTRES, message = AuthDtos.MESSAGE_LETTRES) String nom,
+        @NotBlank(message = "le prénom est obligatoire") @Size(min = 2, max = 60, message = "le prénom fait de 2 à 60 caractères")
+        @Pattern(regexp = AuthDtos.LETTRES, message = AuthDtos.MESSAGE_LETTRES) String prenom,
+        @NotBlank(message = "l'email est obligatoire") @Email(message = AuthDtos.MESSAGE_EMAIL)
+        @Pattern(regexp = AuthDtos.EMAIL, message = AuthDtos.MESSAGE_EMAIL) String email,
         @Pattern(regexp = "^\\+?[0-9 ]{8,15}$", message = "téléphone invalide") String telephone,
         @Schema(description = "Mot de passe initial (utilisé seulement si Keycloak est activé)")
-        @Size(min = 8, message = "8 caractères minimum") String motDePasse,
+        @Size(min = 8, max = 72, message = "8 à 72 caractères")
+        @Pattern(regexp = AuthDtos.MOT_DE_PASSE, message = AuthDtos.MESSAGE_MOT_DE_PASSE) String motDePasse,
         @NotNull(message = "le rôle est obligatoire") Role role,
         String nomEtablissement,
         String numeroAgrement,

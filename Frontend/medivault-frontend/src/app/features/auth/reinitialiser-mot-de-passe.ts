@@ -5,19 +5,21 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AuthService } from '../../core/auth.service';
 import { AuthLayout } from './auth-layout';
+import { CriteresMotDePasse } from '../../shared/regle';
+import { motDePasseValide } from '../../shared/validation';
 
 // Page ouverte depuis le lien de l'e-mail « mot de passe oublié » : /reinitialiser-mot-de-passe?token=...
 // On choisit un nouveau mot de passe ; le lien ne sert qu'une fois et expire au bout de 30 minutes.
 @Component({
   selector: 'mv-reinitialiser-mot-de-passe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Icon, AuthLayout],
+  imports: [FormsModule, RouterLink, Icon, AuthLayout, CriteresMotDePasse],
   template: `
     <mv-auth-layout>
       <div class="enter">
         <p class="text-sm font-semibold text-aqua-600">Dernière étape</p>
         <h2 class="mt-2 font-display text-5xl leading-none text-ink-900">Nouveau mot de passe</h2>
-        <p class="mt-3 text-ink-500">Choisissez un mot de passe d'au moins 8 caractères, avec une lettre et un chiffre.</p>
+        <p class="mt-3 text-ink-500">Choisissez un mot de passe qui respecte tous les critères ci-dessous.</p>
       </div>
 
       @if (!token) {
@@ -38,16 +40,17 @@ import { AuthLayout } from './auth-layout';
             <span class="mb-1.5 block text-sm font-semibold text-ink-700">Nouveau mot de passe</span>
             <span class="relative block">
               <mv-icon name="lock" [size]="18" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
-              <input class="field pl-11" type="password" name="nouveau" autocomplete="new-password" placeholder="••••••••" [(ngModel)]="nouveau" />
+              <input class="field pl-11" type="password" name="nouveau" autocomplete="new-password" placeholder="••••••••" maxlength="72" [(ngModel)]="nouveau" />
             </span>
           </label>
           <label class="block">
             <span class="mb-1.5 block text-sm font-semibold text-ink-700">Confirmer le mot de passe</span>
             <span class="relative block">
               <mv-icon name="lock" [size]="18" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
-              <input class="field pl-11" type="password" name="confirmation" autocomplete="new-password" placeholder="••••••••" [(ngModel)]="confirmation" />
+              <input class="field pl-11" type="password" name="confirmation" autocomplete="new-password" placeholder="••••••••" maxlength="72" [(ngModel)]="confirmation" />
             </span>
           </label>
+          <mv-criteres-mot-de-passe [valeur]="nouveau" [confirmation]="confirmation" />
 
           @if (erreur()) {
             <p class="enter flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
@@ -79,8 +82,8 @@ export class ReinitialiserMotDePassePage {
   protected secoue = signal(false);
 
   protected valider() {
-    if (this.nouveau.length < 8 || !/[A-Za-z]/.test(this.nouveau) || !/\d/.test(this.nouveau)) {
-      return this.refuser('8 caractères minimum, avec au moins une lettre et un chiffre.');
+    if (!motDePasseValide(this.nouveau)) {
+      return this.refuser('Le mot de passe ne respecte pas tous les critères (voir la liste).');
     }
     if (this.nouveau !== this.confirmation) {
       return this.refuser('Les deux mots de passe ne sont pas identiques.');

@@ -138,7 +138,7 @@ class AttributionApiTests extends ApiTestBase {
     void supprimerUnQuotaAvecDesVentesRenvoie409() throws Exception {
         MedicamentSensible m = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
         Attribution a = quota("1", m, 50);
-        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-A7F3", m.getId(), 2))).andExpect(status().isCreated());
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0101", m.getId(), 2))).andExpect(status().isCreated());
         mvc.perform(delete("/api/attributions/{id}", a.getId())).andExpect(status().isConflict());
     }
 

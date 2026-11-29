@@ -37,14 +37,15 @@
       </div>
       <form [formGroup]="form" (ngSubmit)="declarer()" class="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr_7rem]">
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Code de l'ordonnance</span>
-          <input class="field font-mono uppercase" formControlName="ordonnanceCode" placeholder="ORD-A7F3" />
+          <input class="field font-mono uppercase" formControlName="ordonnanceCode" placeholder="ORD-2026-0001" maxlength="40" (blur)="nettoyerCode()" />
+          <mv-regle class="mt-1.5" [ok]="codeOk()" texte="Format ORD-année-numéro (ex. ORD-2026-0001)" />
           @if (msg(form.controls.ordonnanceCode); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Médicament sensible</span>
           <select class="field" formControlName="medicamentId"><option [ngValue]="null" disabled>Choisir…</option>
             @for (q of mesQuotas(); track q.a.id) { <option [ngValue]="q.m.id">{{ q.m.nomCommercial }} · reste {{ q.restant }}</option> }</select>
           @if (msg(form.controls.medicamentId); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité</span>
-          <input type="number" class="field" formControlName="quantite" min="1" />
+          <input type="number" class="field" formControlName="quantite" min="1" max="1000" step="1" />
           @if (msg(form.controls.quantite); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <button type="submit" [disabled]="envoi()" class="btn btn-primary shine py-3.5 text-sm disabled:opacity-60 sm:col-span-3">
           @if (envoi()) { <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span> Vérification en cours… } @else { <mv-icon name="shield-check" [size]="17" /> Vérifier et enregistrer }

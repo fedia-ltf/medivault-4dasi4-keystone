@@ -418,7 +418,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Postman\",\n  \"email\": \"postman.{{$randomInt}}@medivault.tn\",\n  \"motDePasse\": \"Secret123\"\n}"
+              "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Postman\",\n  \"email\": \"postman.{{$randomInt}}@medivault.tn\",\n  \"motDePasse\": \"Secret123!\"\n}"
             }
           },
           "event": [
@@ -495,7 +495,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"<le token du lien de l'e-mail>\",\n  \"nouveauMotDePasse\": \"Nouveau456\"\n}"
+              "raw": "{\n  \"token\": \"<le token du lien de l'e-mail>\",\n  \"nouveauMotDePasse\": \"Nouveau456!\"\n}"
             },
             "description": "Le token est le paramètre « token » du lien (mode API d'e-mail). Usage unique, 30 minutes."
           },
@@ -534,7 +534,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ancienMotDePasse\": \"Secret123\",\n  \"nouveauMotDePasse\": \"Nouveau456\"\n}"
+              "raw": "{\n  \"ancienMotDePasse\": \"Secret123!\",\n  \"nouveauMotDePasse\": \"Nouveau456!\"\n}"
             },
             "auth": {
               "type": "bearer",

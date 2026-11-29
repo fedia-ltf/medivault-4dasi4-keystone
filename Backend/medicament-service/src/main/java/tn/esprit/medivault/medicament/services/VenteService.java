@@ -65,7 +65,7 @@ public class VenteService {
             tracer(medicament, pharmacieId, requete, MotifRefus.PHARMACIE_INACTIVE, motif);
             return ResultatVente.refus(HttpStatus.FORBIDDEN, "Pharmacie inactive", motif, null);
         }
-        OrdonnanceVerifiee ordonnance = verification.ordonnance(requete.ordonnanceCode().trim());
+        OrdonnanceVerifiee ordonnance = verification.ordonnance(requete.ordonnanceCode().trim().toUpperCase());
         return transaction.execute(statut -> enregistrer(requete, medicament, pharmacieId, ordonnance));
     }
 
@@ -153,7 +153,7 @@ public class VenteService {
 
     // Historique des refus : chaque refus laisse une trace (qui, quoi, quand, pourquoi)
     private void tracer(MedicamentSensible medicament, String pharmacieId, VenteDtos.Requete requete, MotifRefus type, String motif) {
-        tentatives.tracer(pharmacieId, medicament.getId(), medicament.getNomCommercial(), requete.ordonnanceCode().trim(),
+        tentatives.tracer(pharmacieId, medicament.getId(), medicament.getNomCommercial(), requete.ordonnanceCode().trim().toUpperCase(),
                 requete.quantite(), type, motif);
     }
 

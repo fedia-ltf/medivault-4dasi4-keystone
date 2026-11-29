@@ -160,9 +160,9 @@
       <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-sky-200/60 blur-2xl transition-transform duration-500 group-hover:scale-125"></span>
       <span class="relative flex items-center gap-3">
         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#7dd3fc,#0ea5e9)] text-white shadow-[0_10px_20px_-10px_rgba(14,165,233,.9)]"><mv-icon name="calendar" [size]="18" /></span>
-        <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-widest text-sky-700">Mois</span>
+        <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-widest text-sky-700">Mois ou jour</span>
           <mv-choix-mois variante="nu" couleur="sky" etiquette="Mois" [ancre]="carteMois" [effacable]="true"
-                         [valeur]="fMois()" (valeurChange)="fMois.set($event)" /></span>
+                         [avecJour]="true" [max]="aujourdhui" [valeur]="fMois()" (valeurChange)="fMois.set($event)" /></span>
       </span>
     </div>
     <div class="card relative flex items-center gap-3 overflow-hidden bg-[linear-gradient(135deg,#12306b,#2957cc_65%,#4f86f7)] p-4 text-white">

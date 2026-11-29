@@ -362,3 +362,6 @@ body {
 .menu-flottant[data-cote='haut'] { transform-origin: bottom center; transform: translateY(6px) scale(0.98); }
 .menu-flottant.ouvert { opacity: 1; transform: none; }
 .menu-flottant[popover]::backdrop { background: transparent; }
+/* passage mois <-> jours dans le calendrier */
+.vue-calendrier { animation: vue-calendrier 0.28s var(--ease-out-expo) both; }
+@keyframes vue-calendrier { from { opacity: 0; transform: translateY(4px) scale(0.985); } }

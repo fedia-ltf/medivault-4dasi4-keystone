@@ -155,7 +155,9 @@ export class MedicamentsAdminPage {
 
   protected fPharma = signal(0);
   protected fMed = signal(0);
+  /** filtre des ventes : un mois (« 2026-11 ») ou un jour (« 2026-11-29 ») ; rien après aujourd'hui (pas encore de ventes) */
   protected fMois = signal(this.s.moisCourant);
+  protected readonly aujourdhui = new Date().toLocaleDateString('sv-SE');
   protected ventesFiltrees = computed(() =>
     this.s.ventes().filter(v =>
       (!this.fPharma() || v.pharmacieId === this.fPharma()) &&

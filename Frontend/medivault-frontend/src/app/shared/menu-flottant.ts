@@ -43,7 +43,9 @@ export function placerPanneau(reference: HTMLElement, panneau: HTMLElement, larg
   const gauche = Math.max(8, Math.min(r.left, window.innerWidth - largeur - 8));
   panneau.style.width = `${largeur}px`;
   panneau.style.left = `${gauche}px`;
-  panneau.style.top = `${enHaut ? Math.max(8, r.top - hauteur - 8) : r.bottom + 8}px`;
+  const haut = enHaut ? r.top - hauteur - 8 : r.bottom + 8;
+  // pas assez de place ni en haut ni en bas : on remonte juste assez pour rester dans l'écran
+  panneau.style.top = `${Math.max(8, Math.min(haut, window.innerHeight - hauteur - 8))}px`;
   panneau.dataset['cote'] = enHaut ? 'haut' : 'bas';
 }
 

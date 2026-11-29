@@ -29,11 +29,13 @@ const normaliser = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Espace administrateur : catalogue des médicaments sensibles, quotas des pharmacies et ventes.
 // L'admin gère tout (CRUD) ; les formulaires sont des Reactive Forms avec validation.
 import { Regle } from '../../../../shared/regle';
+import { ListeDeroulante, OptionListe } from '../../../../shared/liste-deroulante';
+import { ChoixMois } from '../../../../shared/choix-mois';
 import { REGEX, format } from '../../../../shared/validation';
 @Component({
   selector: 'mv-medicaments-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge, Regle],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge, Regle, ListeDeroulante, ChoixMois],
   templateUrl: './medicaments-admin-page.html'
 })
 export class MedicamentsAdminPage {
@@ -140,6 +142,16 @@ export class MedicamentsAdminPage {
   protected tonRisque(n: NiveauRisque) { return n === 'ELEVE' ? 'bg-rose-50 text-rose-700' : n === 'MOYEN' ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'; }
   protected libelleRisque(n: NiveauRisque) { return { FAIBLE: 'Faible', MOYEN: 'À surveiller', ELEVE: 'Risque élevé' }[n]; }
   protected tonPrevision(n: NiveauPrevision) { return n === 'ALERTE' || n === 'EPUISE' ? 'bg-rose-50 text-rose-800' : n === 'A_SURVEILLER' ? 'bg-sky-50 text-sky-900' : 'bg-emerald-50 text-emerald-800'; }
+
+  // choix des listes déroulantes (mv-liste-deroulante)
+  protected optionsMedicaments = computed<OptionListe<number>[]>(() =>
+    this.s.medicaments().map(m => ({ valeur: m.id, libelle: m.nomCommercial })));
+  protected optionsFiltreMedicament = computed<OptionListe<number>[]>(() =>
+    [{ valeur: 0, libelle: 'Tous les médicaments' }, ...this.optionsMedicaments()]);
+  /** les pharmacies arrivent du user-service après le chargement : la liste est relue à chaque affichage */
+  protected optionsFiltrePharmacie(): OptionListe<number>[] {
+    return [{ valeur: 0, libelle: 'Toutes les pharmacies' }, ...this.s.pharmacies.map(p => ({ valeur: p.id, libelle: p.nom }))];
+  }
 
   protected fPharma = signal(0);
   protected fMed = signal(0);

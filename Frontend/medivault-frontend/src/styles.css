@@ -347,3 +347,18 @@ body {
   0% { transform: translateY(-100%); }
   100% { transform: translateY(200%); }
 }
+
+/* ---------- Menus flottants (liste déroulante, choix du mois) ---------- */
+/* Le panneau est un popover : on enlève le style par défaut du navigateur */
+.menu-flottant[popover] {
+  position: fixed;
+  inset: auto;
+  overflow: visible;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top center;
+  transition: opacity 0.16s ease, transform 0.22s var(--ease-out-expo);
+}
+.menu-flottant[data-cote='haut'] { transform-origin: bottom center; transform: translateY(6px) scale(0.98); }
+.menu-flottant.ouvert { opacity: 1; transform: none; }
+.menu-flottant[popover]::backdrop { background: transparent; }

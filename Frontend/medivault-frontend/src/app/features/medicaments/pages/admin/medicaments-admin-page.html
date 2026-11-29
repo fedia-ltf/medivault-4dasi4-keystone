@@ -138,34 +138,33 @@
 @if (onglet() === 'ventes') {
   <!-- trois filtres séparés, chacun dans sa propre carte colorée -->
   <section class="enter mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-    <label class="card relative block overflow-hidden p-4">
-      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-teal-200/50 blur-2xl"></span>
+    <div #cartePharma class="card group relative overflow-hidden p-4 transition-shadow duration-300 focus-within:shadow-[0_0_0_3px_rgba(45,212,191,.25)]">
+      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-teal-200/50 blur-2xl transition-transform duration-500 group-hover:scale-125"></span>
       <span class="relative flex items-center gap-3">
         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#2dd4bf,#0d9488)] text-white shadow-[0_10px_20px_-10px_rgba(13,148,136,.9)]"><mv-icon name="cross" [size]="18" /></span>
         <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-widest text-teal-700">Pharmacie</span>
-          <select class="mt-0.5 w-full cursor-pointer truncate bg-transparent text-[15px] font-semibold text-ink-900 outline-none" [value]="fPharma()" (change)="fPharma.set(+$any($event.target).value)">
-            <option value="0">Toutes les pharmacies</option>@for (p of s.pharmacies; track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
-          </select></span>
+          <mv-liste-deroulante variante="nu" couleur="teal" etiquette="Pharmacie" [ancre]="cartePharma"
+                               [options]="optionsFiltrePharmacie()" [valeur]="fPharma()" (valeurChange)="fPharma.set($any($event))" /></span>
       </span>
-    </label>
-    <label class="card relative block overflow-hidden p-4">
-      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-aqua-300/40 blur-2xl"></span>
+    </div>
+    <div #carteMed class="card group relative overflow-hidden p-4 transition-shadow duration-300 focus-within:shadow-[0_0_0_3px_rgba(91,141,245,.25)]">
+      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-aqua-300/40 blur-2xl transition-transform duration-500 group-hover:scale-125"></span>
       <span class="relative flex items-center gap-3">
         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#5b8df5,#2957cc)] text-white shadow-[0_10px_20px_-10px_rgba(41,87,204,.9)]"><mv-icon name="pill" [size]="18" /></span>
         <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-widest text-aqua-700">Médicament</span>
-          <select class="mt-0.5 w-full cursor-pointer truncate bg-transparent text-[15px] font-semibold text-ink-900 outline-none" [value]="fMed()" (change)="fMed.set(+$any($event.target).value)">
-            <option value="0">Tous les médicaments</option>@for (m of s.medicaments(); track m.id) { <option [value]="m.id">{{ m.nomCommercial }}</option> }
-          </select></span>
+          <mv-liste-deroulante variante="nu" couleur="aqua" etiquette="Médicament" [ancre]="carteMed"
+                               [options]="optionsFiltreMedicament()" [valeur]="fMed()" (valeurChange)="fMed.set($any($event))" /></span>
       </span>
-    </label>
-    <label class="card relative block overflow-hidden p-4">
-      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-sky-200/60 blur-2xl"></span>
+    </div>
+    <div #carteMois class="card group relative overflow-hidden p-4 transition-shadow duration-300 focus-within:shadow-[0_0_0_3px_rgba(14,165,233,.22)]">
+      <span class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-sky-200/60 blur-2xl transition-transform duration-500 group-hover:scale-125"></span>
       <span class="relative flex items-center gap-3">
         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#7dd3fc,#0ea5e9)] text-white shadow-[0_10px_20px_-10px_rgba(14,165,233,.9)]"><mv-icon name="calendar" [size]="18" /></span>
         <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-widest text-sky-700">Mois</span>
-          <input type="month" class="mt-0.5 w-full cursor-pointer bg-transparent text-[15px] font-semibold text-ink-900 outline-none" [value]="fMois()" (change)="fMois.set($any($event.target).value)" /></span>
+          <mv-choix-mois variante="nu" couleur="sky" etiquette="Mois" [ancre]="carteMois" [effacable]="true"
+                         [valeur]="fMois()" (valeurChange)="fMois.set($event)" /></span>
       </span>
-    </label>
+    </div>
     <div class="card relative flex items-center gap-3 overflow-hidden bg-[linear-gradient(135deg,#12306b,#2957cc_65%,#4f86f7)] p-4 text-white">
       <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15"><mv-icon name="layers" [size]="18" /></span>
       <div><p class="font-display text-4xl leading-none">{{ ventesFiltrees().length }}</p><p class="text-xs text-white/70">vente{{ ventesFiltrees().length > 1 ? 's' : '' }} trouvée{{ ventesFiltrees().length > 1 ? 's' : '' }}</p></div>
@@ -412,10 +411,10 @@
     } @else {
       <form id="form-lot" [formGroup]="formLot" (ngSubmit)="validerLot()" class="space-y-5">
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Médicament *</span>
-          <select class="field" formControlName="medicamentId"><option [ngValue]="null" disabled>Choisir un médicament</option>@for (m of s.medicaments(); track m.id) { <option [ngValue]="m.id">{{ m.nomCommercial }}</option> }</select>
+          <mv-liste-deroulante formControlName="medicamentId" placeholder="Choisir un médicament" [options]="optionsMedicaments()" />
           @if (msg(formLot.controls.medicamentId); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <div class="grid grid-cols-2 gap-3">
-          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Mois *</span><input type="month" class="field" formControlName="mois" [min]="s.moisCourant" />
+          <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Mois *</span><mv-choix-mois formControlName="mois" [min]="s.moisCourant" libelleVide="Choisir un mois" />
             @if (msg(formLot.controls.mois); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
           <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité *</span><input type="number" class="field" formControlName="quantite" placeholder="50" min="1" max="10000" step="1" />
             <mv-regle class="mt-1.5" [ok]="formLot.controls.quantite.valid" texte="Entier de 1 à 10 000" />

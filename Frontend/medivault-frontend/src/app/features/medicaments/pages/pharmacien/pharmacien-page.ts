@@ -10,6 +10,7 @@ import { PillIcon } from '../../components/pill-icon';
 import { EtapeVente, ResultatVente } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
 import { Regle } from '../../../../shared/regle';
+import { ListeDeroulante, OptionListe } from '../../../../shared/liste-deroulante';
 import { REGEX, format } from '../../../../shared/validation';
 
 // Espace du pharmacien : il déclare ses ventes de médicaments sensibles et suit ses quotas du mois.
@@ -17,7 +18,7 @@ import { REGEX, format } from '../../../../shared/validation';
 @Component({
   selector: 'mv-pharmacien',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon, Regle],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon, Regle, ListeDeroulante],
   templateUrl: './pharmacien-page.html'
 })
 export class PharmacienPage {
@@ -44,6 +45,9 @@ export class PharmacienPage {
       .filter(a => a.pharmacieId === this.s.pharmacieId())
       .map(a => ({ a, m: this.s.medicament(a.medicamentId)!, restant: Math.max(0, a.quantiteAttribuee - a.quantiteVendue), taux: a.quantiteAttribuee ? Math.round((a.quantiteVendue / a.quantiteAttribuee) * 100) : 0 }))
   );
+  /** les médicaments de mes quotas, avec ce qu'il reste à vendre ce mois */
+  protected optionsMesMedicaments = computed<OptionListe<number>[]>(() =>
+    this.mesQuotas().map(q => ({ valeur: q.m.id, libelle: q.m.nomCommercial, detail: `reste ${q.restant}` })));
   protected attribue = computed(() => this.mesQuotas().reduce((t, q) => t + q.a.quantiteAttribuee, 0));
   protected vendu = computed(() => this.mesQuotas().reduce((t, q) => t + q.a.quantiteVendue, 0));
   protected restant = computed(() => this.attribue() - this.vendu());

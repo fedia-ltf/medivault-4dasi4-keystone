@@ -41,8 +41,7 @@
           <mv-regle class="mt-1.5" [ok]="codeOk()" texte="Format ORD-année-numéro (ex. ORD-2026-0001)" />
           @if (msg(form.controls.ordonnanceCode); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Médicament sensible</span>
-          <select class="field" formControlName="medicamentId"><option [ngValue]="null" disabled>Choisir…</option>
-            @for (q of mesQuotas(); track q.a.id) { <option [ngValue]="q.m.id">{{ q.m.nomCommercial }} · reste {{ q.restant }}</option> }</select>
+          <mv-liste-deroulante formControlName="medicamentId" placeholder="Choisir un médicament" [options]="optionsMesMedicaments()" />
           @if (msg(form.controls.medicamentId); as e) { <span class="mt-1 block text-xs text-rose-600">{{ e }}</span> }</label>
         <label class="block"><span class="mb-1.5 block text-sm font-semibold text-ink-700">Quantité</span>
           <input type="number" class="field" formControlName="quantite" min="1" max="1000" step="1" />

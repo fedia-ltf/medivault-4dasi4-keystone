@@ -30,6 +30,19 @@ export const PATIENT_DEFAUT = 'patient-ahmed';
   templateUrl: './dossiers-page.html'
 })
 export class DossiersPage {
+  /** Soins à domicile reçus (événement soin.realise de soin-domicile-service), du plus récent au plus ancien */
+  protected soinsDomicile(d: Dossier) {
+    return (d.liens ?? [])
+      .filter(l => l.type === 'SOIN')
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }
+
+  /** « Soin INJECTION » -> « Injection » */
+  protected libelleSoin(libelle: string): string {
+    const t = (libelle ?? '').replace(/^Soin\s+/, '').replace(/_/g, ' ').toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
   protected readonly api = inject(DossierService);
 
   // ---------- Patient actif ----------

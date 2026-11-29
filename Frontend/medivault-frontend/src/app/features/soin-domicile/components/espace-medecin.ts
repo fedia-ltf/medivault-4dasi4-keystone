@@ -49,7 +49,7 @@ export class EspaceMedecin implements OnInit {
   protected seuilTension = '14/9';
   protected seuilGlycemie: number | null = 1.8;
 
-  private get medecinId(): string { return this.auth.utilisateur()?.email ?? ''; }
+  private get medecinId(): string { return this.auth.utilisateur()?.id ?? this.auth.utilisateur()?.email ?? ''; }
 
   ngOnInit(): void {
     this.recherche$.pipe(

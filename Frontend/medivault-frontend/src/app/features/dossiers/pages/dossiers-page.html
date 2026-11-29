@@ -200,6 +200,40 @@
     </div>
   </section>
 
+  <!-- ================= Soins à domicile (soin-domicile-service, événement soin.realise) ================= -->
+  <section class="card enter mt-6 overflow-hidden [animation-delay:250ms]">
+    <div class="flex items-center gap-2.5 border-b border-ink-100 p-5">
+      <span class="grid h-9 w-9 place-items-center rounded-xl bg-aqua-50 text-aqua-600">
+        <mv-icon name="stethoscope" [size]="18" />
+      </span>
+      <div class="mr-auto">
+        <h3 class="text-lg font-bold text-ink-900">Soins à domicile</h3>
+        <p class="text-xs text-ink-400 mt-1">
+          {{ soinsDomicile(d).length }} soin{{ soinsDomicile(d).length > 1 ? 's' : '' }} réalisé{{ soinsDomicile(d).length > 1 ? 's' : '' }} par un infirmier de la pharmacie
+        </p>
+      </div>
+    </div>
+    @if (!soinsDomicile(d).length) {
+      <p class="p-5 text-sm text-ink-400">Aucun soin à domicile enregistré dans ce dossier.</p>
+    } @else {
+      <ul class="divide-y divide-ink-100">
+        @for (l of soinsDomicile(d); track l.id) {
+          <li class="flex items-center gap-4 px-5 py-4">
+            <div class="min-w-28">
+              <p class="text-sm font-semibold text-ink-900">{{ l.date ? (l.date | date:'dd MMM yyyy') : 'Date non définie' }}</p>
+              <p class="text-xs text-ink-400 font-mono">{{ l.date ? (l.date | date:'HH:mm') : '' }}</p>
+            </div>
+            <div class="mr-auto">
+              <p class="text-sm font-semibold text-ink-800">{{ libelleSoin(l.libelle) }}</p>
+              <p class="text-xs text-ink-400">Visite n° {{ l.referenceId }}</p>
+            </div>
+            <span class="chip bg-aqua-50 text-aqua-700 border border-aqua-200">Réalisé</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
   <!-- ================= Historique des Consultations ================= -->
   <section class="card enter mt-6 overflow-hidden [animation-delay:300ms]">
     <!-- En-tête section -->

@@ -51,7 +51,7 @@ export class EspacePatient implements OnInit {
 
   protected demande: VisiteRequest = this.demandeVide();
 
-  private get patientId(): string { return this.auth.utilisateur()?.email ?? ''; }
+  private get patientId(): string { return this.auth.utilisateur()?.id ?? this.auth.utilisateur()?.email ?? ''; }
 
   ngOnInit(): void {
     this.recherche$.pipe(

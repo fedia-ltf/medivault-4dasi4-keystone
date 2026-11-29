@@ -71,7 +71,7 @@ export class EspacePharmacien implements OnInit {
   protected fiche: InfirmierRequest = this.ficheVide();
   protected rapport: RapportRequest = { pharmacienId: '' };
 
-  private get pharmacienId(): string { return this.auth.utilisateur()?.email ?? ''; }
+  private get pharmacienId(): string { return this.auth.utilisateur()?.id ?? this.auth.utilisateur()?.email ?? ''; }
 
   ngOnInit(): void {
     // On attend 300 ms après la dernière frappe, et seule la dernière recherche compte (switchMap)

@@ -100,14 +100,14 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
       }
 
       <section class="card p-6"
-               [class.xl:col-span-2]="estPatient() || (estMedecin() && !creationOrdonnance())">
+               [class.xl:col-span-2]="estPatient() || estPharmacien() || (estMedecin() && !creationOrdonnance())">
         <div class="flex items-center justify-between gap-4">
           <div>
             <h3 class="font-display text-2xl text-ink-900">
-              {{ estPatient() ? 'Mes ordonnances' : (patientSelectionne() === null ? (estMedecin() ? 'Patients' : 'Ordonnances') : 'Ordonnances de ' + nomPatient(patientSelectionne()!)) }}
+              {{ estPatient() ? 'Mes ordonnances' : (patientSelectionne() === null ? (estMedecin() ? 'Patients' : (estPharmacien() ? 'Ordonnances à traiter' : 'Ordonnances')) : 'Ordonnances de ' + nomPatient(patientSelectionne()!)) }}
             </h3>
             <p class="mt-1 text-sm text-ink-400">
-              {{ estPatient() ? 'Historique de vos prescriptions' : (patientSelectionne() === null ? (estMedecin() ? (vuePatients() === 'mes' ? 'Les patients que vous avez reçus en consultation' : 'Tous les patients de MediVault') : 'Toutes les ordonnances') : 'Historique complet du patient sélectionné') }}
+              {{ estPatient() ? 'Historique de vos prescriptions' : (patientSelectionne() === null ? (estMedecin() ? (vuePatients() === 'mes' ? 'Les patients que vous avez reçus en consultation' : 'Tous les patients de MediVault') : (estPharmacien() ? 'Validez ou délivrez une ordonnance : elle est ajoutée automatiquement au dossier médical du patient' : 'Toutes les ordonnances')) : 'Historique complet du patient sélectionné') }}
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2">
@@ -194,6 +194,91 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                       <mv-icon name="plus" [size]="15" /> Créer une ordonnance
                     </button>
                   </div>
+                </article>
+              }
+            </div>
+          }
+        } @else if (estPharmacien()) {
+          <!-- Pharmacien : recherche, filtre par état, patient et changement d'état sur chaque carte -->
+          <div class="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div class="relative flex-1">
+              <mv-icon name="search" [size]="18" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input class="w-full rounded-xl border border-ink-100 bg-white py-2.5 pl-10 pr-3 text-sm text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
+                     type="search" name="rechercheOrdonnance" [ngModel]="rechercheOrdonnance()" (ngModelChange)="rechercheOrdonnance.set($event)"
+                     placeholder="Rechercher un patient (nom ou ID) ou un code d'ordonnance..." aria-label="Rechercher une ordonnance">
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              @for (f of filtresEtat; track f.value) {
+                <button type="button" (click)="filtreEtat.set(f.value)"
+                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ filtreEtat() === f.value ? 'bg-ink-900 text-white' : 'bg-ink-50 text-ink-600 hover:bg-ink-100' }}">
+                  {{ f.label }} ({{ nombreParEtat(f.value) }})
+                </button>
+              }
+            </div>
+          </div>
+          @if (succes()) {
+            <p class="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
+              <mv-icon name="check" [size]="16" /> {{ succes() }}
+            </p>
+          }
+          @if (erreur()) { <p class="mt-4 rounded-xl border border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{{ erreur() }}</p> }
+          @if (!ordonnancesPharmacien().length) {
+            <p class="mt-8 text-sm text-ink-400">Aucune ordonnance ne correspond.</p>
+          } @else {
+            <div class="mt-5 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              @for (ordonnance of ordonnancesPharmacien(); track ordonnance.id) {
+                <article class="flex flex-col rounded-2xl border border-ink-100 bg-white p-5 transition hover:border-aqua-300 hover:shadow-sm">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="font-mono text-sm font-bold text-ink-900">{{ ordonnance.code }}</p>
+                      <p class="mt-0.5 text-xs text-ink-400">N° {{ ordonnance.id }} · émise le {{ ordonnance.dateEmission }}</p>
+                    </div>
+                    <span class="chip shrink-0 px-3 py-1 text-xs {{ statutClasse(ordonnance.statut) }}">{{ libelleStatut(ordonnance.statut) }}</span>
+                  </div>
+
+                  <div class="mt-4 flex items-center gap-3 rounded-xl bg-ink-50/70 p-3">
+                    <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-aqua-400 to-iris-500 text-xs font-bold text-white">
+                      {{ initialesPatient(ordonnance.patientId) }}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="truncate font-semibold text-ink-900">{{ nomPatient(ordonnance.patientId) }}</p>
+                      <p class="truncate text-xs text-ink-400">Patient <span class="font-mono">#{{ ordonnance.patientId }}</span></p>
+                    </div>
+                  </div>
+
+                  <ul class="mt-3 space-y-1 text-sm text-ink-600">
+                    @for (ligne of ordonnance.lignes; track $index) {
+                      <li class="flex justify-between gap-2">
+                        <span class="truncate">{{ ligne.nomMedicament }}</span>
+                        <span class="shrink-0 text-xs text-ink-400">x{{ ligne.quantite }} · {{ ligne.dureeJours }} j</span>
+                      </li>
+                    }
+                  </ul>
+                  <p class="mt-2 text-xs text-ink-400">Prescrite par {{ ordonnance.medecinId }}</p>
+
+                  @if (!ordonnance.statutModifieParPharmacien) {
+                    <div class="mt-4 flex gap-2">
+                      <select class="flex-1 rounded-xl border border-ink-100 bg-white px-3 py-2 text-sm text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
+                              [ngModel]="etatChoisi(ordonnance)" (ngModelChange)="choisirEtat(ordonnance, $event)" [name]="'etat-' + ordonnance.id"
+                              aria-label="Nouvel état de l'ordonnance">
+                        @for (statut of statuts; track statut.value) {
+                          <option [value]="statut.value">{{ statut.label }}</option>
+                        }
+                      </select>
+                      <button class="btn btn-primary px-4 py-2 text-sm" type="button"
+                              [disabled]="chargement() || etatChoisi(ordonnance) === ordonnance.statut"
+                              (click)="enregistrerEtat(ordonnance)">
+                        Enregistrer
+                      </button>
+                    </div>
+                  } @else {
+                    <p class="mt-4 rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-500">
+                      État déjà modifié par la pharmacie : il ne peut plus changer.
+                    </p>
+                  }
+                  <button class="btn btn-soft mt-3 w-full px-4 py-2 text-sm" type="button" (click)="ouvrirDetails(ordonnance)">
+                    Voir le détail
+                  </button>
                 </article>
               }
             </div>
@@ -390,6 +475,18 @@ export class OrdonnancesPage {
   protected readonly derniereCreee = signal<string | null>(null);
   /** Médecin : « Mes patients » (consultation ou ordonnance avec lui) ou « Tous les patients » */
   protected readonly vuePatients = signal<'mes' | 'tous'>('mes');
+  /** Pharmacien : recherche, filtre par état et état choisi sur chaque carte */
+  protected readonly rechercheOrdonnance = signal('');
+  protected readonly filtreEtat = signal('TOUTES');
+  private readonly etatsChoisis = signal<Record<number, string>>({});
+  protected readonly filtresEtat = [
+    { value: 'TOUTES', label: 'Toutes' },
+    { value: 'EN_ATTENTE_VERIFICATION', label: 'En attente' },
+    { value: 'VALIDEE', label: 'Validées' },
+    { value: 'PARTIELLEMENT_DELIVREE', label: 'Partielles' },
+    { value: 'DELIVREE', label: 'Délivrées' },
+    { value: 'EXPIREE', label: 'Expirées' }
+  ];
   protected readonly mesPatientsIds = signal<string[]>([]);
   protected readonly statuts = [
     { value: 'EN_ATTENTE_VERIFICATION', label: 'En attente de vérification' },
@@ -403,6 +500,39 @@ export class OrdonnancesPage {
   protected readonly estPharmacien = () => this.auth.utilisateur()?.role === 'PHARMACIEN';
   /** Le médecin connecté signe l'ordonnance avec son identifiant user-service */
   private readonly medecinConnecte = () => this.estMedecin() ? (this.auth.id() ?? null) : null;
+
+  protected libelleStatut(statut: string): string {
+    return this.statuts.find(s => s.value === statut)?.label ?? statut;
+  }
+
+  /** Pharmacien : ordonnances filtrées par état et par recherche (nom ou ID du patient, code). */
+  protected ordonnancesPharmacien(): Ordonnance[] {
+    const etat = this.filtreEtat();
+    const q = this.rechercheOrdonnance().trim().toLowerCase();
+    return this.ordonnances()
+      .filter(o => etat === 'TOUTES' || o.statut === etat)
+      .filter(o => !q || o.code.toLowerCase().includes(q) || o.patientId.toLowerCase().includes(q)
+        || this.nomPatient(o.patientId).toLowerCase().includes(q))
+      .sort((a, b) => b.id - a.id);
+  }
+
+  protected nombreParEtat(etat: string): number {
+    return etat === 'TOUTES' ? this.ordonnances().length : this.ordonnances().filter(o => o.statut === etat).length;
+  }
+
+  protected etatChoisi(ordonnance: Ordonnance): string {
+    return this.etatsChoisis()[ordonnance.id] ?? ordonnance.statut;
+  }
+
+  protected choisirEtat(ordonnance: Ordonnance, etat: string) {
+    this.etatsChoisis.update(e => ({ ...e, [ordonnance.id]: etat }));
+  }
+
+  /** Change l'état depuis la carte : ordonnance-service publie le changement, dossier-service l'ajoute au dossier. */
+  protected enregistrerEtat(ordonnance: Ordonnance) {
+    this.statutEnModification.set(this.etatChoisi(ordonnance));
+    this.modifierStatut(ordonnance);
+  }
 
   protected statutClasse(statut: string) {
     return {
@@ -597,7 +727,7 @@ export class OrdonnancesPage {
         this.chargement.set(false);
         this.ordonnanceSelectionnee.set(updated);
         this.ordonnances.update(liste => liste.map(item => item.id === updated.id ? updated : item));
-        this.succes.set(`L’état de ${updated.code} a été modifié.`);
+        this.succes.set(`${updated.code} est maintenant « ${this.libelleStatut(updated.statut)} » : ajoutée au dossier médical de ${this.nomPatient(updated.patientId)}.`);
       },
       error: () => {
         this.chargement.set(false);

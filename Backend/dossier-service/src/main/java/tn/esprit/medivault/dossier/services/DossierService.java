@@ -24,6 +24,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -293,6 +296,57 @@ public class DossierService {
                         accesDossierRepository.save(acces);
                     });
         });
+    }
+
+    /** Tous les patients : chaque patient reçoit un dossier à son inscription (événement UtilisateurCree). */
+    @Transactional(readOnly = true)
+    public List<PatientResponse> tousLesPatients() {
+        return dossierRepository.findAll(Sort.by("patientId")).stream()
+                .map(d -> new PatientResponse(d.getPatientId(), d.getId()))
+                .toList();
+    }
+
+    /**
+     * Patients du médecin : ceux qu'il a déjà reçus en consultation (les plus récents d'abord), puis ceux dont il a
+     * un accès ACTIF au dossier (rendez-vous confirmé) sans consultation encore : il peut leur en ajouter une.
+     */
+    @Transactional(readOnly = true)
+    public List<PatientMedecinResponse> patientsDuMedecin(String medecinId) {
+        List<PatientMedecinResponse> patients = new ArrayList<>(consultationRepository.findPatientsDuMedecin(medecinId));
+        Set<String> dejaVus = new HashSet<>();
+        patients.forEach(p -> dejaVus.add(p.patientId()));
+        accesDossierRepository.findByProfessionnelIdAndStatut(medecinId, StatutAcces.ACTIF).stream()
+                .map(AccesDossier::getDossier)
+                .filter(d -> dejaVus.add(d.getPatientId()))
+                .sorted(Comparator.comparing(Dossier::getPatientId))
+                .forEach(d -> patients.add(new PatientMedecinResponse(d.getPatientId(), d.getId(), 0L, null)));
+        return patients;
+    }
+
+    /**
+     * Ajoute l'ordonnance au dossier du patient, ou met à jour le lien s'il existe déjà (clé : code de l'ordonnance).
+     * Appelé à la création (OrdonnanceCreee) et à chaque changement de statut (OrdonnanceStatutModifie) :
+     * une ordonnance validée par la pharmacie apparaît donc dans le dossier même si sa création n'avait pas été reçue.
+     *
+     * @param ecraserStatut false à la création : un statut déjà reçu (validation, délivrance) n'est pas écrasé
+     */
+    @Transactional
+    public LienDossier enregistrerOrdonnance(String patientId, Long ordonnanceId, String code, LocalDateTime date,
+                                            String medecinId, String statut, boolean ecraserStatut) {
+        Dossier dossier = creerDossierVide(patientId);
+        LienDossier lien = lienDossierRepository
+                .findByDossierIdAndTypeAndReferenceId(dossier.getId(), TypeLien.ORDONNANCE, code)
+                .orElseGet(() -> LienDossier.builder()
+                        .type(TypeLien.ORDONNANCE)
+                        .referenceId(code)
+                        .libelle("Ordonnance " + code)
+                        .dossier(dossier)
+                        .build());
+        if (ordonnanceId != null) lien.setOrdonnanceId(ordonnanceId);
+        if (lien.getDate() == null) lien.setDate(date);
+        if (lien.getAuteurId() == null) lien.setAuteurId(medecinId);
+        if (statut != null && (ecraserStatut || lien.getStatut() == null)) lien.setStatut(statut);
+        return lienDossierRepository.save(lien);
     }
 
     @Transactional

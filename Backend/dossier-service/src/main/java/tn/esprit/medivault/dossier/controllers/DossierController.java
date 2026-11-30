@@ -18,6 +18,7 @@ import tn.esprit.medivault.dossier.services.ConsultationPdfService;
 import tn.esprit.medivault.dossier.services.DossierService;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/dossiers")
@@ -115,6 +116,20 @@ public class DossierController {
             @RequestParam String medecinId) {
         dossierService.supprimerConsultation(id, consultationId, medecinId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/patients")
+    @Operation(summary = "Tous les patients ayant un dossier médical")
+    @ApiResponse(responseCode = "200", description = "Liste des patients, triée par identifiant")
+    public ResponseEntity<List<PatientResponse>> tousLesPatients() {
+        return ResponseEntity.ok(dossierService.tousLesPatients());
+    }
+
+    @GetMapping("/medecin/{medecinId}/patients")
+    @Operation(summary = "Patients ayant eu au moins une consultation avec ce médecin")
+    @ApiResponse(responseCode = "200", description = "Liste des patients (vide si aucune consultation)")
+    public ResponseEntity<List<PatientMedecinResponse>> patientsDuMedecin(@PathVariable String medecinId) {
+        return ResponseEntity.ok(dossierService.patientsDuMedecin(medecinId));
     }
 
     @GetMapping("/patient/{patientId}/allergies")

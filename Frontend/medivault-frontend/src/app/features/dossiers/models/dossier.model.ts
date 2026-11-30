@@ -36,6 +36,9 @@ export interface LienDossier {
   date: string;
   auteurId: string | null;
   libelle: string;
+  /** Lien ORDONNANCE : id de l'ordonnance (ordonnance-service) et dernier statut connu */
+  ordonnanceId?: number | null;
+  statut?: string | null;
 }
 
 /**

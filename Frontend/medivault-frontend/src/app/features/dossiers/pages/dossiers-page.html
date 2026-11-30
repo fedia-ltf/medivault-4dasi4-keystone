@@ -62,6 +62,41 @@
         </button>
       }
     </div>
+
+    <!-- Médecin : ses patients (au moins une consultation avec lui) et tous les patients -->
+    @if (estMedecin()) {
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <span class="font-mono text-xs text-aqua-200">Tous les patients ({{ tousPatients().length }}) :</span>
+        <select class="rounded-xl border border-white/20 bg-black/20 px-3 py-1.5 text-xs text-white outline-none focus:border-aqua-400"
+                [ngModel]="''" (ngModelChange)="ouvrirPatient($event)" aria-label="Ouvrir le dossier d'un patient">
+          <option value="" class="text-ink-900">Choisir un patient…</option>
+          @for (id of tousPatients(); track id) {
+            <option [value]="id" class="text-ink-900">{{ nomPatient(id) }} ({{ id }})</option>
+          }
+        </select>
+      </div>
+      <div class="mt-4 max-w-3xl">
+        <p class="font-mono text-xs text-aqua-200">Mes patients ({{ mesPatients().length }})</p>
+        @if (!mesPatients().length) {
+          <p class="mt-1 text-xs text-white/50">Aucun patient : ils apparaissent après une première consultation.</p>
+        } @else {
+          <div class="mt-2 flex flex-wrap gap-2">
+            @for (p of mesPatients(); track p.patientId) {
+              <button (click)="ouvrirPatient(p.patientId)" type="button"
+                      class="flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition {{ p.patientId === patientId() ? 'border-aqua-300 bg-aqua-400/20 text-white' : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/10' }}">
+                <span class="grid h-6 w-6 place-items-center rounded-full bg-gradient-to-br from-aqua-400 to-iris-500 text-[10px] font-bold text-white">
+                  {{ initiales(nomPatient(p.patientId)) }}
+                </span>
+                <span>
+                  <span class="block font-semibold">{{ nomPatient(p.patientId) }}</span>
+                  <span class="block text-[10px] text-white/50">{{ p.nombreConsultations }} consultation(s)</span>
+                </span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
   </div>
 </section>
 
@@ -198,6 +233,41 @@
         </p>
       </div>
     </div>
+  </section>
+
+  <!-- ================= Ordonnances (ordonnance-service : création, validation et délivrance par la pharmacie) ================= -->
+  <section class="card enter mt-6 overflow-hidden [animation-delay:220ms]">
+    <div class="flex items-center gap-2.5 border-b border-ink-100 p-5">
+      <span class="grid h-9 w-9 place-items-center rounded-xl bg-aqua-50 text-aqua-600">
+        <mv-icon name="clipboard" [size]="18" />
+      </span>
+      <div class="mr-auto">
+        <h3 class="text-lg font-bold text-ink-900">Ordonnances</h3>
+        <p class="text-xs text-ink-400 mt-1">
+          {{ ordonnancesDossier(d).length }} ordonnance{{ ordonnancesDossier(d).length > 1 ? 's' : '' }} : ajoutées à la prescription et mises à jour quand la pharmacie les valide ou les délivre
+        </p>
+      </div>
+      <a routerLink="/app/ordonnances" class="btn btn-soft px-3 py-1.5 text-xs font-semibold">Voir les ordonnances</a>
+    </div>
+    @if (!ordonnancesDossier(d).length) {
+      <p class="p-5 text-sm text-ink-400">Aucune ordonnance dans ce dossier.</p>
+    } @else {
+      <ul class="divide-y divide-ink-100">
+        @for (o of ordonnancesDossier(d); track o.id) {
+          <li class="flex flex-wrap items-center gap-4 px-5 py-4">
+            <div class="min-w-28">
+              <p class="text-sm font-semibold text-ink-900">{{ o.date ? (o.date | date:'dd MMM yyyy') : 'Date non définie' }}</p>
+              <p class="text-xs text-ink-400 font-mono">{{ o.auteurId ?? '' }}</p>
+            </div>
+            <div class="mr-auto">
+              <p class="text-sm font-semibold text-ink-800 font-mono">{{ o.referenceId }}</p>
+              <p class="text-xs text-ink-400">{{ o.ordonnanceId ? 'Ordonnance n° ' + o.ordonnanceId : o.libelle }}</p>
+            </div>
+            <span class="chip border {{ classeStatutOrdonnance(o.statut) }}">{{ libelleStatutOrdonnance(o.statut) }}</span>
+          </li>
+        }
+      </ul>
+    }
   </section>
 
   <!-- ================= Soins à domicile (soin-domicile-service, événement soin.realise) ================= -->
@@ -539,8 +609,8 @@
         Modification de l'acte n° <strong class="text-ink-800">#{{ edit.id }}</strong> pour le patient
         <code class="font-mono text-xs bg-ink-50 px-1.5 py-0.5 rounded text-ink-700">{{ patientId() }}</code>.
       } @else {
-        Enregistrement d'un acte médical dans le dossier N° <strong class="text-ink-800">#{{ dossier()?.id }}</strong>
-        du patient <code class="font-mono text-xs bg-ink-50 px-1.5 py-0.5 rounded text-ink-700">{{ patientId() }}</code>.
+        Enregistrement d'un acte médical dans le dossier N° <strong class="text-ink-800">#{{ dossierCible() ?? '—' }}</strong>
+        de <strong class="text-ink-800">{{ nomPatient(patientConsultation()) }}</strong>.
       }
     </p>
 
@@ -570,6 +640,41 @@
     }
 
     <form class="mt-5 flex-1 space-y-4" (ngSubmit)="enregistrerConsultation()">
+      <!-- Patient : choisi parmi les patients du médecin (nouvelle consultation seulement) -->
+      @if (!enEdition()) {
+        <label class="block">
+          <span class="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-700">
+            <span>Patient *</span>
+            <span class="text-[10px] text-ink-400 font-normal normal-case">{{ patientsPourConsultation().length + autresPatients().length }} patient(s)</span>
+          </span>
+          <select class="field text-sm" name="patientConsultation" required
+                  [ngModel]="patientConsultation()" (ngModelChange)="patientConsultation.set($event)">
+            @if (patientsPourConsultation().length) {
+              <optgroup label="Mes patients">
+                @for (p of patientsPourConsultation(); track p.patientId) {
+                  <option [value]="p.patientId">
+                    {{ nomPatient(p.patientId) }} — {{ p.patientId }}{{ p.nombreConsultations ? ' · ' + p.nombreConsultations + ' consultation(s)' : ' · accès actif' }}
+                  </option>
+                }
+              </optgroup>
+            }
+            @if (autresPatients().length) {
+              <optgroup label="Tous les autres patients">
+                @for (id of autresPatients(); track id) {
+                  <option [value]="id">{{ nomPatient(id) }} — {{ id }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+          @if (patientConsultation() && !estMonPatient(patientConsultation())) {
+            <span class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+              <mv-icon name="alert" [size]="13" class="mt-px shrink-0" />
+              Vous n'avez pas encore d'accès actif au dossier de ce patient : la consultation sera refusée tant qu'un rendez-vous n'est pas confirmé.
+            </span>
+          }
+        </label>
+      }
+
       <!-- Médecin prescripteur -->
       <label class="block">
         <span class="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-700">

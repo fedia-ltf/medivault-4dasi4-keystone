@@ -10,5 +10,7 @@ public record LienDossierResponse(
         String referenceId,
         LocalDateTime date,
         String auteurId,
-        String libelle
+        String libelle,
+        Long ordonnanceId,
+        String statut
 ) {}

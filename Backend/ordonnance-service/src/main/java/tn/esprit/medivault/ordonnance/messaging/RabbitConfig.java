@@ -19,6 +19,8 @@ public class RabbitConfig {
     public static final String EXCHANGE = "medivault.events";
     public static final String QUEUE_VENTE_SENSIBLE = "ordonnance.vente-sensible-enregistree";
     public static final String ROUTING_KEY_VENTE_SENSIBLE = "vente.sensible.enregistree";
+    /** Publié quand le statut d'une ordonnance change (pharmacien, délivrance) : consommé par dossier-service. */
+    public static final String ROUTING_KEY_STATUT_MODIFIE = "ordonnance.statut.modifie";
 
     @Bean
     public TopicExchange medivaultExchange() {

@@ -11,11 +11,13 @@ import tn.esprit.medivault.ordonnance.dto.*;
 import tn.esprit.medivault.ordonnance.entity.*;
 import tn.esprit.medivault.ordonnance.exceptions.*;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeEvent;
+import tn.esprit.medivault.ordonnance.messaging.OrdonnanceStatutModifieEvent;
 import tn.esprit.medivault.ordonnance.messaging.RabbitConfig;
 import tn.esprit.medivault.ordonnance.messaging.VenteSensibleEnregistreeEvent;
 import tn.esprit.medivault.ordonnance.repository.OrdonnanceRepository;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -150,6 +152,7 @@ public class OrdonnanceService {
                     .allMatch(l -> l.getQuantiteDelivree() >= l.getQuantite());
             o.setStatut(toutServi ? StatutOrdonnance.DELIVREE : StatutOrdonnance.PARTIELLEMENT_DELIVREE);
             repository.save(o);
+            publierStatut(o);
             log.info("Vente appliquée à l'ordonnance {} : statut {}", o.getCode(), o.getStatut());
         }, () -> log.warn("Vente reçue pour une ordonnance inconnue : {}", vente.getOrdonnanceId()));
     }
@@ -159,6 +162,7 @@ public class OrdonnanceService {
         repository.findById(ordonnanceId).ifPresent(o -> {
             o.setStatut(StatutOrdonnance.DELIVREE);
             repository.save(o);
+            publierStatut(o);
         });
     }
 
@@ -171,7 +175,25 @@ public class OrdonnanceService {
         }
         ordonnance.setStatut(statut);
         ordonnance.setStatutModifieParPharmacien(true);
-        return toDto(repository.save(ordonnance));
+        Ordonnance saved = repository.save(ordonnance);
+        publierStatut(saved);
+        return toDto(saved);
+    }
+
+    /**
+     * Communication asynchrone vers dossier-service : le nouveau statut de l'ordonnance (validée par la pharmacie,
+     * délivrée…). Si RabbitMQ est arrêté, le changement de statut reste enregistré.
+     */
+    private void publierStatut(Ordonnance o) {
+        OrdonnanceStatutModifieEvent event = new OrdonnanceStatutModifieEvent(
+                o.getId(), o.getCode(), o.getPatientId(), o.getMedecinId(), o.getStatut().name(), LocalDateTime.now());
+        try {
+            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY_STATUT_MODIFIE, event);
+            log.info("Statut de l'ordonnance {} publié : {}", o.getCode(), o.getStatut());
+        } catch (AmqpException e) {
+            log.warn("Statut de l'ordonnance {} enregistré, mais événement non envoyé : RabbitMQ indisponible",
+                    o.getCode(), e);
+        }
     }
 
     private OrdonnanceResponseDTO saveEnAttente(OrdonnanceRequestDTO request) {

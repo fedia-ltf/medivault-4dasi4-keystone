@@ -18,4 +18,7 @@ public interface AccesDossierRepository extends JpaRepository<AccesDossier, Long
     boolean existsByDossierIdAndProfessionnelIdAndStatut(Long dossierId, String professionnelId, StatutAcces statut);
 
     List<AccesDossier> findByDossierIdAndStatut(Long dossierId, StatutAcces statut);
+
+    /** Dossiers auxquels ce professionnel a un accès (ex. ACTIF après un rendez-vous confirmé). */
+    List<AccesDossier> findByProfessionnelIdAndStatut(String professionnelId, StatutAcces statut);
 }

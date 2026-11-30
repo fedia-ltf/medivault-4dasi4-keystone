@@ -50,7 +50,9 @@ public class DossierMapper {
                 l.getReferenceId(),
                 l.getDate(),
                 l.getAuteurId(),
-                l.getLibelle()
+                l.getLibelle(),
+                l.getOrdonnanceId(),
+                l.getStatut()
         );
     }
 

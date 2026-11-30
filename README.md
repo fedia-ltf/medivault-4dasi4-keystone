@@ -111,8 +111,8 @@ L'application est composée de **sept microservices métier** et de composants d
 | Microservice | Appelle (synchrone, OpenFeign) | Publie | Consomme |
 |---|---|---|---|
 | `user-service` | Keycloak Admin API (création du compte, rôle) | `UtilisateurCree` | — |
-| `dossier-service` | — | `ConsultationAjoutee` | `UtilisateurCree` (dossier vide), `RendezVousConfirme` (accès ACTIF), `RendezVousAnnule` (accès retiré), `OrdonnanceCreee`, `ResultatDisponible`, `SoinRealise` (liens dans le dossier) |
-| `ordonnance-service` | `dossier-service` : allergies du patient | `OrdonnanceCreee` | `VenteSensibleEnregistree` (quantité délivrée, statut) |
+| `dossier-service` | `user-service` : le médecin existe, est actif et a le rôle MEDECIN | `ConsultationAjoutee` | `UtilisateurCree` (dossier vide), `RendezVousConfirme` (accès ACTIF), `RendezVousAnnule` (accès retiré), `OrdonnanceCreee`, `OrdonnanceStatutModifie` (ordonnance et son statut dans le dossier), `ResultatDisponible`, `SoinRealise` (liens dans le dossier) |
+| `ordonnance-service` | `dossier-service` : allergies du patient | `OrdonnanceCreee`, `OrdonnanceStatutModifie` | `VenteSensibleEnregistree` (quantité délivrée, statut) |
 | `medicament-service` | `ordonnance-service` : ordonnance par code (statut, lignes) ; `user-service` : pharmacie active, liste des pharmacies | `VenteSensibleEnregistree`, `SanctionPharmacie`, `QuotaBientotEpuise` | — |
 | `soin-domicile-service` | `ordonnance-service` : ordonnance valide pour le patient ; `medicament-service` : vente d'un médicament sensible injecté | `SoinRealise`, `AlerteMesure` | `MedicamentRetire` (injections prévues de ce médicament annulées) |
 | `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
@@ -127,6 +127,7 @@ L'application est composée de **sept microservices métier** et de composants d
 | `RendezVousConfirme` | `rendezvous.confirme` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId, date |
 | `RendezVousAnnule` | `rendezvous.annule` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId |
 | `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | dossier | ordonnanceId, code, patientId, medecinId, dateEmission |
+| `OrdonnanceStatutModifie` | `ordonnance.statut.modifie` | ordonnance | dossier | ordonnanceId, code, patientId, medecinId, statut, date |
 | `VenteSensibleEnregistree` | `vente.sensible.enregistree` | medicament | ordonnance | ordonnanceId, medicamentId, quantite, pharmacieId, date |
 | `SanctionPharmacie` | `pharmacie.sanction` | medicament | notification (prévu) | pharmacie, motif |
 | `QuotaBientotEpuise` | `quota.bientot.epuise` | medicament | notification (prévu) | pharmacie, médicament, quota utilisé à 80 % |
@@ -176,6 +177,8 @@ Tous les endpoints passent par l'API Gateway (port 9000), protégés par JWT (Ke
 | dossier | POST | `/api/dossiers/{id}/consultations` | Ajouter une consultation (et ses analyses demandées) | 201, 400, 403 |
 | dossier | GET | `/api/dossiers/patient/{patientId}/consultations/export` | Export PDF des consultations | 200 |
 | dossier | GET | `/api/dossiers/patient/{patientId}/allergies` | Allergies du patient | 200, 404 |
+| dossier | GET | `/api/dossiers/patients` | Tous les patients (un dossier par patient) | 200 |
+| dossier | GET | `/api/dossiers/medecin/{medecinId}/patients` | Patients du médecin (consultations, accès actif) | 200 |
 | dossier | GET | `/api/dossiers/patient/{patientId}/acces?professionnelId=` | Accès ACTIF du professionnel ? | 200 |
 | ordonnance | POST | `/api/ordonnances` | Rédiger (contrôle des allergies) | 201, 400, 409 |
 | ordonnance | GET | `/api/ordonnances/{id}` · `/code/{code}` · `/patient/{patientId}` | Consulter | 200, 404 |

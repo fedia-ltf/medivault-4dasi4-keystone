@@ -307,9 +307,11 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                         Enregistrer
                       </button>
                     </div>
+                    <p class="mt-1.5 text-[11px] text-amber-700">Attention : l'état ne peut être modifié qu'une seule fois.</p>
                   } @else {
-                    <p class="mt-4 rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-500">
-                      État déjà modifié par la pharmacie : il ne peut plus changer.
+                    <p class="mt-4 flex items-center gap-2 rounded-xl border border-ink-100 bg-ink-50 px-3 py-2 text-xs text-ink-600">
+                      <mv-icon name="shield-check" [size]="15" class="shrink-0 text-emerald-600" />
+                      État définitif, enregistré par la pharmacie : il ne peut plus être modifié.
                     </p>
                   }
                   <button class="btn btn-soft mt-3 w-full px-4 py-2 text-sm" type="button" (click)="ouvrirDetails(ordonnance)">
@@ -573,6 +575,8 @@ export class OrdonnancesPage {
 
   /** Change l'état depuis la carte : ordonnance-service publie le changement, dossier-service l'ajoute au dossier. */
   protected enregistrerEtat(ordonnance: Ordonnance) {
+    const etat = this.libelleStatut(this.etatChoisi(ordonnance));
+    if (!confirm(`Passer ${ordonnance.code} à « ${etat} » ? Cet état sera définitif : il ne pourra plus être modifié.`)) return;
     this.statutEnModification.set(this.etatChoisi(ordonnance));
     this.modifierStatut(ordonnance);
   }

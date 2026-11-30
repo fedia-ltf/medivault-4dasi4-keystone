@@ -104,10 +104,10 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
         <div class="flex items-center justify-between gap-4">
           <div>
             <h3 class="font-display text-2xl text-ink-900">
-              {{ estPatient() ? 'Mes ordonnances' : (patientSelectionne() === null ? (estMedecin() ? 'Patients' : (estPharmacien() ? 'Ordonnances à traiter' : 'Ordonnances')) : 'Ordonnances de ' + nomPatient(patientSelectionne()!)) }}
+              {{ estPatient() ? 'Mes ordonnances' : (patientSelectionne() === null ? (estMedecin() || estPharmacien() ? 'Patients' : 'Ordonnances') : 'Ordonnances de ' + nomPatient(patientSelectionne()!)) }}
             </h3>
             <p class="mt-1 text-sm text-ink-400">
-              {{ estPatient() ? 'Historique de vos prescriptions' : (patientSelectionne() === null ? (estMedecin() ? (vuePatients() === 'mes' ? 'Les patients que vous avez reçus en consultation' : 'Tous les patients de MediVault') : (estPharmacien() ? 'Validez ou délivrez une ordonnance : elle est ajoutée automatiquement au dossier médical du patient' : 'Toutes les ordonnances')) : 'Historique complet du patient sélectionné') }}
+              {{ estPatient() ? 'Historique de vos prescriptions' : (patientSelectionne() === null ? (estMedecin() ? (vuePatients() === 'mes' ? 'Les patients que vous avez reçus en consultation' : 'Tous les patients de MediVault') : (estPharmacien() ? 'Choisissez un patient pour voir et traiter ses ordonnances' : 'Toutes les ordonnances')) : (estPharmacien() ? 'Validez ou délivrez une ordonnance : elle est ajoutée automatiquement au dossier médical du patient' : 'Historique complet du patient sélectionné')) }}
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2">
@@ -116,7 +116,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                 <mv-icon name="plus" [size]="15" /> Créer une ordonnance
               </button>
             }
-            @if (estMedecin() && patientSelectionne() !== null) {
+            @if ((estMedecin() || estPharmacien()) && patientSelectionne() !== null) {
               <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="selectionnerPatient(null)">
                 Tous les patients
               </button>
@@ -198,14 +198,50 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               }
             </div>
           }
+        } @else if (estPharmacien() && patientSelectionne() === null) {
+          <!-- Pharmacien : tous les patients (MongoDB), puis les ordonnances du patient choisi -->
+          <div class="relative mt-5">
+            <mv-icon name="search" [size]="18" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input class="w-full rounded-xl border border-ink-100 bg-white py-2.5 pl-10 pr-3 text-sm text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
+                   type="search" name="recherchePatientPharmacien" [ngModel]="recherchePatient()" (ngModelChange)="rechercherPatients($event)"
+                   placeholder="Rechercher un patient (nom ou ID)..." aria-label="Rechercher un patient">
+          </div>
+          @if (!patientsFiltres().length) {
+            <p class="mt-8 text-sm text-ink-400">{{ recherchePatient() ? 'Aucun patient ne correspond à la recherche.' : 'Aucun patient enregistré.' }}</p>
+          } @else {
+            <div class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              @for (patientId of patientsFiltres(); track patientId) {
+                <article class="flex flex-col rounded-2xl border border-ink-100 bg-white p-4 transition hover:border-aqua-300 hover:shadow-sm">
+                  <div class="flex items-center gap-3">
+                    <div class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-aqua-400 to-iris-500 text-sm font-bold text-white">
+                      {{ initialesPatient(patientId) }}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="truncate font-semibold text-ink-900">{{ nomPatient(patientId) }}</p>
+                      <p class="truncate text-xs text-ink-400">Patient <span class="font-mono">#{{ patientId }}</span></p>
+                    </div>
+                  </div>
+                  <div class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                    <span class="chip bg-violet-50 text-violet-700">{{ nombreOrdonnancesPatient(patientId) }} ordonnance(s)</span>
+                    @if (aTraiterPatient(patientId)) {
+                      <span class="chip bg-amber-50 text-amber-700">{{ aTraiterPatient(patientId) }} à traiter</span>
+                    }
+                  </div>
+                  <button class="btn btn-primary mt-auto w-full px-4 py-2 text-sm" style="margin-top: 1rem" type="button" (click)="selectionnerPatient(patientId)">
+                    Voir les ordonnances
+                  </button>
+                </article>
+              }
+            </div>
+          }
         } @else if (estPharmacien()) {
-          <!-- Pharmacien : recherche, filtre par état, patient et changement d'état sur chaque carte -->
+          <!-- Pharmacien : ordonnances du patient choisi, filtre par état et changement d'état sur chaque carte -->
           <div class="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div class="relative flex-1">
               <mv-icon name="search" [size]="18" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input class="w-full rounded-xl border border-ink-100 bg-white py-2.5 pl-10 pr-3 text-sm text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
                      type="search" name="rechercheOrdonnance" [ngModel]="rechercheOrdonnance()" (ngModelChange)="rechercheOrdonnance.set($event)"
-                     placeholder="Rechercher un patient (nom ou ID) ou un code d'ordonnance..." aria-label="Rechercher une ordonnance">
+                     placeholder="Rechercher un code d'ordonnance ou un médicament..." aria-label="Rechercher une ordonnance">
             </div>
             <div class="flex flex-wrap gap-1.5">
               @for (f of filtresEtat; track f.value) {
@@ -512,8 +548,15 @@ export class OrdonnancesPage {
     return this.ordonnances()
       .filter(o => etat === 'TOUTES' || o.statut === etat)
       .filter(o => !q || o.code.toLowerCase().includes(q) || o.patientId.toLowerCase().includes(q)
-        || this.nomPatient(o.patientId).toLowerCase().includes(q))
+        || this.nomPatient(o.patientId).toLowerCase().includes(q)
+        || o.lignes.some(l => l.nomMedicament.toLowerCase().includes(q)))
       .sort((a, b) => b.id - a.id);
+  }
+
+  /** Ordonnances du patient encore à traiter par la pharmacie (en attente ou validées, pas encore délivrées). */
+  protected aTraiterPatient(patientId: string): number {
+    return this.ordonnances().filter(o => o.patientId === patientId
+      && (o.statut === 'EN_ATTENTE_VERIFICATION' || o.statut === 'VALIDEE' || o.statut === 'PARTIELLEMENT_DELIVREE')).length;
   }
 
   protected nombreParEtat(etat: string): number {
@@ -554,6 +597,10 @@ export class OrdonnancesPage {
     const medecinId = this.medecinConnecte();
     if (medecinId && this.patientSelectionne() === null) {
       this.chargerMesPatients(medecinId);
+      return;
+    }
+    if (this.estPharmacien() && this.patientSelectionne() === null) {
+      this.chargerPatientsPharmacien();
       return;
     }
     const appel = utilisateur?.role === 'PATIENT'
@@ -601,6 +648,25 @@ export class OrdonnancesPage {
     });
   }
 
+  /** Pharmacien : tous les patients de MongoDB (et ceux qui ont des ordonnances), avec le nombre d'ordonnances. */
+  private chargerPatientsPharmacien() {
+    forkJoin({ ordonnances: this.api.toutes(), patients: this.annuaire.tousLesPatients() }).subscribe({
+      next: ({ ordonnances, patients }) => {
+        this.ordonnances.set(ordonnances);
+        const ids = [...new Set([...patients, ...ordonnances.map(o => o.patientId)])];
+        this.tousLesPatients.set(ids);
+        this.chargerNoms(ids);
+        // patients avec des ordonnances à traiter d'abord, puis par nom
+        ids.sort((a, b) => (this.aTraiterPatient(b) - this.aTraiterPatient(a))
+          || this.nomPatient(a).localeCompare(this.nomPatient(b)));
+        this.tousLesPatients.set([...ids]);
+        this.appliquerFiltrePatient(this.recherchePatient());
+        this.chargementListe.set(false);
+      },
+      error: () => { this.erreur.set('Impossible de charger les patients.'); this.chargementListe.set(false); }
+    });
+  }
+
   private chargerNoms(patientIds: string[]) {
     const manquants = patientIds.filter(id => !(id in this.nomsPatients()));
     if (!manquants.length) return;
@@ -634,6 +700,10 @@ export class OrdonnancesPage {
 
   protected selectionnerPatient(patientId: string | null) {
     this.patientSelectionne.set(patientId);
+    this.filtreEtat.set('TOUTES');
+    this.rechercheOrdonnance.set('');
+    this.succes.set('');
+    this.erreur.set('');
     this.creationOrdonnance.set(false);
     this.ordonnanceEnEdition.set(null);
     this.saisie.patientId = patientId;

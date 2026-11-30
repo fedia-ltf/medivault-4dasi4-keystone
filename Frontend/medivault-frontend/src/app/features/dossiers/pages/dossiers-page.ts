@@ -20,6 +20,7 @@ import {
   PageResponse
 } from '../models/dossier.model';
 import { DossierService } from '../services/dossier.service';
+import { AuthService } from '../../../core/auth.service';
 
 export const PATIENT_DEFAUT = 'patient-ahmed';
 
@@ -44,6 +45,17 @@ export class DossiersPage {
   }
 
   protected readonly api = inject(DossierService);
+  private readonly auth = inject(AuthService);
+
+  // ---------- Médecin connecté ----------
+  /** Seul un compte MEDECIN peut ajouter, modifier ou supprimer une consultation. */
+  protected readonly estMedecin = computed(() => this.auth.role() === 'MEDECIN' && !!this.auth.id());
+  /** Id du compte dans user-service (renvoyé par POST /api/auth/login) : envoyé comme medecinId. */
+  protected readonly medecinConnecteId = computed(() => (this.estMedecin() ? this.auth.id() ?? '' : ''));
+  /** Prénom + nom du médecin connecté, affiché en lecture seule dans le formulaire. */
+  protected readonly medecinConnecteNom = computed(() => (this.estMedecin() ? this.auth.nom() : ''));
+  protected readonly messageReserveMedecin =
+    'Seul un médecin connecté peut ajouter, modifier ou supprimer une consultation.';
 
   // ---------- Patient actif ----------
   protected readonly patientId = signal<string>(PATIENT_DEFAUT);
@@ -92,7 +104,7 @@ export class DossiersPage {
   protected erreurFormulaire = signal<string | null>(null);
 
   protected saisie = {
-    medecinId: 'medecin-karim-001',
+    medecinId: '',
     motif: '',
     diagnostic: '',
     observations: '',
@@ -245,16 +257,18 @@ export class DossiersPage {
   // =========================================================
 
   protected ouvrirAjoutConsultation() {
+    if (!this.estMedecin()) return;
     this.enEdition.set(null);
-    this.saisie = { medecinId: 'medecin-karim-001', motif: '', diagnostic: '', observations: '', analysesDemandeesStr: '' };
+    this.saisie = { medecinId: this.medecinConnecteId(), motif: '', diagnostic: '', observations: '', analysesDemandeesStr: '' };
     this.erreurFormulaire.set(null);
     this.formulaireOuvert.set(true);
   }
 
   protected ouvrirModification(c: Consultation) {
+    if (!this.estMedecin()) return;
     this.enEdition.set(c);
     this.saisie = {
-      medecinId: c.medecinId,
+      medecinId: this.medecinConnecteId(),
       motif: c.motif,
       diagnostic: c.diagnostic || '',
       observations: c.observations || '',
@@ -276,12 +290,17 @@ export class DossiersPage {
     const d = this.dossier();
     if (!d) return;
 
-    const medecinId = this.saisie.medecinId.trim();
+    // Le médecin n'est plus saisi : c'est toujours le compte connecté (id user-service)
+    const medecinId = this.medecinConnecteId();
     const motif     = this.saisie.motif.trim();
     const diagnostic = this.saisie.diagnostic.trim();
 
-    if (!medecinId || !motif) {
-      this.erreurFormulaire.set('Les champs Médecin et Motif sont obligatoires.');
+    if (!medecinId) {
+      this.erreurFormulaire.set(this.messageReserveMedecin);
+      return;
+    }
+    if (!motif) {
+      this.erreurFormulaire.set('Le motif est obligatoire.');
       return;
     }
 
@@ -334,6 +353,7 @@ export class DossiersPage {
   // =========================================================
 
   protected ouvrirSuppression(c: Consultation) {
+    if (!this.estMedecin()) return;
     this.aSupprimer.set(c);
     this.erreurSuppression.set(null);
   }
@@ -348,12 +368,17 @@ export class DossiersPage {
   protected confirmerSuppression() {
     const c = this.aSupprimer();
     const d = this.dossier();
+    const medecinId = this.medecinConnecteId();
     if (!c || !d) return;
+    if (!medecinId) {
+      this.erreurSuppression.set(this.messageReserveMedecin);
+      return;
+    }
 
     this.suppressionEnCours.set(true);
     this.erreurSuppression.set(null);
 
-    this.api.supprimerConsultation(d.id, c.id, c.medecinId).subscribe({
+    this.api.supprimerConsultation(d.id, c.id, medecinId).subscribe({
       next: () => {
         this.suppressionEnCours.set(false);
         this.aSupprimer.set(null);

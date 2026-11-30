@@ -18,7 +18,7 @@
     <!-- Patient actuel & actions -->
     <div class="mt-6 flex flex-wrap items-center gap-3">
       @if (dossier(); as d) {
-        <button (click)="ouvrirAjoutConsultation()" class="btn btn-primary shine px-6 py-3 text-sm">
+        <button (click)="ouvrirAjoutConsultation()" [disabled]="!estMedecin()" [title]="estMedecin() ? '' : messageReserveMedecin" class="btn btn-primary shine px-6 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
           <mv-icon name="plus" [size]="17" /> Nouvelle consultation
         </button>
       }
@@ -253,8 +253,14 @@
         </p>
       </div>
 
+      @if (!estMedecin()) {
+        <p class="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <mv-icon name="alert" [size]="14" /> {{ messageReserveMedecin }}
+        </p>
+      }
+
       <!-- Bouton Ajouter -->
-      <button (click)="ouvrirAjoutConsultation()" class="btn btn-ink shine px-4 py-2 text-xs font-semibold shrink-0">
+      <button (click)="ouvrirAjoutConsultation()" [disabled]="!estMedecin()" [title]="estMedecin() ? '' : messageReserveMedecin" class="btn btn-ink shine px-4 py-2 text-xs font-semibold shrink-0 disabled:cursor-not-allowed disabled:opacity-50">
         <mv-icon name="plus" [size]="14" /> Ajouter
       </button>
     </div>
@@ -417,17 +423,19 @@
                   <div class="flex justify-end gap-2">
                     <button
                       (click)="ouvrirModification(c)"
-                      title="Modifier la consultation"
+                      [disabled]="!estMedecin()"
+                      [title]="estMedecin() ? 'Modifier la consultation' : messageReserveMedecin"
                       aria-label="Modifier la consultation"
-                      class="grid h-8 w-8 place-items-center rounded-xl border border-ink-100 bg-white text-ink-500 transition hover:border-aqua-300 hover:bg-aqua-50 hover:text-aqua-600"
+                      class="grid h-8 w-8 place-items-center rounded-xl border border-ink-100 bg-white text-ink-500 transition hover:border-aqua-300 hover:bg-aqua-50 hover:text-aqua-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <mv-icon name="edit" [size]="15" />
                     </button>
                     <button
                       (click)="ouvrirSuppression(c)"
-                      title="Supprimer la consultation"
+                      [disabled]="!estMedecin()"
+                      [title]="estMedecin() ? 'Supprimer la consultation' : messageReserveMedecin"
                       aria-label="Supprimer la consultation"
-                      class="grid h-8 w-8 place-items-center rounded-xl border border-ink-100 bg-white text-ink-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                      class="grid h-8 w-8 place-items-center rounded-xl border border-ink-100 bg-white text-ink-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <mv-icon name="trash" [size]="15" />
                     </button>
@@ -445,7 +453,7 @@
                     {{ filtresActifs() ? 'Aucune consultation ne correspond à vos filtres.' : 'Aucune consultation n\'a encore été enregistrée pour ce dossier médical.' }}
                   </p>
                   @if (!filtresActifs()) {
-                    <button (click)="ouvrirAjoutConsultation()" class="btn btn-soft mt-4 px-4 py-2 text-xs font-semibold">
+                    <button (click)="ouvrirAjoutConsultation()" [disabled]="!estMedecin()" [title]="estMedecin() ? '' : messageReserveMedecin" class="btn btn-soft mt-4 px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50">
                       <mv-icon name="plus" [size]="14" /> Enregistrer une première consultation
                     </button>
                   }
@@ -565,19 +573,17 @@
       <!-- Médecin prescripteur -->
       <label class="block">
         <span class="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-700">
-          <span>Médecin prescripteur *</span>
-          @if (enEdition()) {
-            <span class="text-[10px] text-amber-600 font-normal normal-case">Lecture seule (auteur initial)</span>
-          }
+          <span>Médecin</span>
+          <span class="text-[10px] text-amber-600 font-normal normal-case">Lecture seule (médecin connecté)</span>
         </span>
         <input
-          class="field font-mono text-sm {{ enEdition() ? 'bg-ink-50 text-ink-600 cursor-not-allowed border-ink-200' : '' }}"
-          name="medecinId"
-          [(ngModel)]="saisie.medecinId"
-          placeholder="ex. medecin-karim-001"
-          [readonly]="enEdition() !== null"
-          required
+          class="field text-sm bg-ink-50 text-ink-700 cursor-not-allowed border-ink-200"
+          name="medecinNom"
+          [value]="medecinConnecteNom()"
+          readonly
+          aria-readonly="true"
         />
+        <span class="mt-1 block font-mono text-[11px] text-ink-400">ID : {{ medecinConnecteId() }}</span>
       </label>
 
       <!-- Motif -->

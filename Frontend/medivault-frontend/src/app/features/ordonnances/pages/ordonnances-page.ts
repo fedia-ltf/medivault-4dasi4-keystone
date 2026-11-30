@@ -302,9 +302,9 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                         }
                       </select>
                       <button class="btn btn-primary px-4 py-2 text-sm" type="button"
-                              [disabled]="chargement() || etatChoisi(ordonnance) === ordonnance.statut"
+                              [disabled]="chargement()"
                               (click)="enregistrerEtat(ordonnance)">
-                        Enregistrer
+                        {{ etatChoisi(ordonnance) === ordonnance.statut ? 'Confirmer' : 'Enregistrer' }}
                       </button>
                     </div>
                     <p class="mt-1.5 text-[11px] text-amber-700">Attention : l'état ne peut être modifié qu'une seule fois.</p>
@@ -427,7 +427,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                     </select>
                   </label>
                   <button class="btn btn-primary px-4 py-2.5 text-sm" type="button"
-                          [disabled]="chargement() || statutEnModification() === ordonnance.statut"
+                          [disabled]="chargement()"
                           (click)="modifierStatut(ordonnance)">
                     {{ chargement() ? 'Enregistrement...' : 'Enregistrer l’état' }}
                   </button>
@@ -793,7 +793,8 @@ export class OrdonnancesPage {
 
   protected modifierStatut(ordonnance: Ordonnance) {
     const statut = this.statutEnModification();
-    if (!this.estPharmacien() || !statut || statut === ordonnance.statut) return;
+    // Le pharmacien peut aussi confirmer l'état actuel (ex. « Validée ») : il devient alors définitif.
+    if (!this.estPharmacien() || !statut) return;
     this.chargement.set(true);
     this.erreur.set('');
     this.api.modifierStatut(ordonnance.id, statut).subscribe({

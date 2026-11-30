@@ -175,14 +175,17 @@ export class DossiersPage {
   protected chargerMesPatients() {
     const medecinId = this.medecinConnecteId();
     if (!medecinId) return;
-    forkJoin({ mes: this.annuaire.patientsDuMedecin(medecinId), tous: this.annuaire.tousLesDossiers() })
-      .subscribe(({ mes, tous }) => {
-        this.mesPatients.set(mes);
-        this.tousPatients.set(tous.map(p => p.patientId));
-        this.dossiersParPatient.set(Object.fromEntries(tous.map(p => [p.patientId, p.dossierId])));
-        this.annuaire.noms$([...mes.map(p => p.patientId), ...tous.map(p => p.patientId)])
-          .subscribe(noms => this.nomsPatients.set(noms));
-      });
+    forkJoin({
+      mes: this.annuaire.patientsDuMedecin(medecinId),
+      tous: this.annuaire.tousLesPatients(),          // MongoDB (user-service)
+      dossiers: this.annuaire.tousLesDossiers()       // id du dossier de chaque patient (dossier-service)
+    }).subscribe(({ mes, tous, dossiers }) => {
+      this.mesPatients.set(mes);
+      this.tousPatients.set(tous);
+      this.dossiersParPatient.set(Object.fromEntries(dossiers.map(p => [p.patientId, p.dossierId])));
+      this.annuaire.noms$([...mes.map(p => p.patientId), ...tous])
+        .subscribe(noms => this.nomsPatients.set(noms));
+    });
   }
 
   protected nomPatient(patientId: string): string {
@@ -431,7 +434,9 @@ export class DossiersPage {
       const dossierId = this.dossierCible();
       if (dossierId === null) {
         this.soumissionEnCours.set(false);
-        this.erreurFormulaire.set('Choisissez un patient dans la liste.');
+        this.erreurFormulaire.set(this.patientConsultation()
+          ? 'Ce patient n\'a pas encore de dossier médical : il est créé à son inscription ou à son premier rendez-vous.'
+          : 'Choisissez un patient dans la liste.');
         return;
       }
       this.api.ajouterConsultation(dossierId, payload).subscribe({

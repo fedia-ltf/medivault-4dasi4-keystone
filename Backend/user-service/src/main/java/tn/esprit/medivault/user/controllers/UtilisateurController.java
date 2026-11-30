@@ -22,6 +22,7 @@ import tn.esprit.medivault.user.entities.Role;
 import tn.esprit.medivault.user.services.IUtilisateurService;
 
 import java.net.URI;
+import java.util.Comparator;
 import java.util.List;
 
 @RestController
@@ -43,6 +44,18 @@ public class UtilisateurController {
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(cree.id()).toUri();
         return ResponseEntity.created(location).body(cree);
+    }
+
+    @GetMapping("/patients")
+    @Operation(summary = "Patients actifs (MongoDB), triés par nom : listes de patients du médecin et du pharmacien")
+    @ApiResponse(responseCode = "200", description = "Liste des patients actifs")
+    @ApiResponse(responseCode = "403", description = "Réservé aux rôles MEDECIN, PHARMACIEN et ADMIN")
+    public List<UtilisateurResponse> patients() {
+        return utilisateurService.lister(Role.PATIENT).stream()
+                .filter(UtilisateurResponse::actif)
+                .sorted(Comparator.comparing((UtilisateurResponse u) -> u.nom() == null ? "" : u.nom().toLowerCase())
+                        .thenComparing(u -> u.prenom() == null ? "" : u.prenom().toLowerCase()))
+                .toList();
     }
 
     @GetMapping("/{id}")

@@ -19,16 +19,27 @@ export class PatientsService {
   private readonly http = inject(HttpClient);
   private readonly noms = new Map<string, Observable<string>>();
 
-  /** Tous les patients de la base (un dossier par patient, créé à l'inscription), avec l'id de leur dossier. */
+  /**
+   * Tous les patients actifs de MongoDB (user-service : GET /api/utilisateurs/patients, triés par nom).
+   * Leurs noms sont gardés en cache : plus besoin d'un appel par patient.
+   */
+  tousLesPatients(): Observable<string[]> {
+    return this.http.get<{ id: string; nom?: string; prenom?: string }[]>('/api/utilisateurs/patients').pipe(
+      map(patients => {
+        patients.forEach(p => {
+          if (!this.noms.has(p.id)) this.noms.set(p.id, of(`${p.prenom ?? ''} ${p.nom ?? ''}`.trim() || p.id));
+        });
+        return patients.map(p => p.id);
+      }),
+      catchError(() => of([] as string[]))
+    );
+  }
+
+  /** Dossier médical de chaque patient (dossier-service) : id du dossier où enregistrer une consultation. */
   tousLesDossiers(): Observable<{ patientId: string; dossierId: number }[]> {
     return this.http.get<{ patientId: string; dossierId: number }[]>('/api/dossiers/patients').pipe(
       catchError(() => of([] as { patientId: string; dossierId: number }[]))
     );
-  }
-
-  /** Identifiants de tous les patients. */
-  tousLesPatients(): Observable<string[]> {
-    return this.tousLesDossiers().pipe(map(liste => liste.map(p => p.patientId)));
   }
 
   patientsDuMedecin(medecinId: string): Observable<PatientMedecin[]> {

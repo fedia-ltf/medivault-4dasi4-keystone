@@ -72,6 +72,27 @@ class SecuriteTest {
                 null, null, null, null, null, null, null, null, null);
     }
 
+    // ---------------------------------------------------------------- liste des patients (MongoDB)
+
+    @Test
+    void listeDesPatients_medecin_200() throws Exception {
+        when(utilisateurService.lister(Role.PATIENT)).thenReturn(List.of(compte()));
+        mockMvc.perform(get("/api/utilisateurs/patients").header("Authorization", jeton("MEDECIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void listeDesPatients_patient_403() throws Exception {
+        mockMvc.perform(get("/api/utilisateurs/patients").header("Authorization", jeton("PATIENT")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void listeDesPatients_sansJeton_401() throws Exception {
+        mockMvc.perform(get("/api/utilisateurs/patients"))
+                .andExpect(status().isUnauthorized());
+    }
+
     // ---------------------------------------------------------------- lecture réservée à l'administrateur
 
     @Test

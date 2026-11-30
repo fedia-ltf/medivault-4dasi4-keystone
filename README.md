@@ -171,6 +171,7 @@ Tous les endpoints passent par l'API Gateway (port 9000), protégés par JWT (Ke
 | user | POST | `/api/auth/login` | Connexion : jetons JWT et profil | 200, 401 |
 | user | POST | `/api/auth/inscription` | Créer un compte patient | 201, 400, 409 |
 | user | GET | `/api/utilisateurs/{id}` | Consulter un utilisateur | 200, 404 |
+| user | GET | `/api/utilisateurs/patients` | Patients actifs (MongoDB), pour médecin, pharmacien et admin | 200, 401, 403 |
 | user | GET | `/api/professionnels?type=&ville=` | Rechercher un médecin, un laboratoire, une pharmacie | 200 |
 | user | GET | `/api/professionnels/{id}/disponibilites` | Jours et heures de travail | 200, 404 |
 | dossier | GET | `/api/dossiers/patient/{patientId}` | Consulter un dossier | 200, 404 |

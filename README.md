@@ -114,7 +114,7 @@ L'application est composée de **sept microservices métier** et de composants d
 | `dossier-service` | — | `ConsultationAjoutee` | `UtilisateurCree` (dossier vide), `RendezVousConfirme` (accès ACTIF), `RendezVousAnnule` (accès retiré), `OrdonnanceCreee`, `ResultatDisponible`, `SoinRealise` (liens dans le dossier) |
 | `ordonnance-service` | `dossier-service` : allergies du patient | `OrdonnanceCreee` | `VenteSensibleEnregistree` (quantité délivrée, statut) |
 | `medicament-service` | `ordonnance-service` : ordonnance par code (statut, lignes) ; `user-service` : pharmacie active, liste des pharmacies | `VenteSensibleEnregistree`, `SanctionPharmacie`, `QuotaBientotEpuise` | — |
-| `soin-domicile-service` | `ordonnance-service` : ordonnance valide pour le patient ; `medicament-service` : vente d'un médicament sensible injecté | `SoinRealise`, `AlerteMesure` | — |
+| `soin-domicile-service` | `ordonnance-service` : ordonnance valide pour le patient ; `medicament-service` : vente d'un médicament sensible injecté | `SoinRealise`, `AlerteMesure` | `MedicamentRetire` (injections prévues de ce médicament annulées) |
 | `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
 | `rendezvous-service` | `user-service` : jours et heures de travail ; `analyse-service` : l'analyse est-elle EN_ATTENTE et au patient ? | `RendezVousConfirme`, `RendezVousAnnule` | `ConsultationAjoutee` |
 
@@ -134,6 +134,7 @@ L'application est composée de **sept microservices métier** et de composants d
 | `ResultatDisponible` | `resultat.disponible` | analyse | dossier, notification (prévu) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, date |
 | `SoinRealise` | `soin.realise` | soin-domicile | dossier | visiteId, patientId, typeSoin, mesures, observations, date |
 | `AlerteMesure` | `mesure.alerte` | soin-domicile | notification (prévu) | visiteId, patientId, medecinId, tension, glycemie, seuil |
+| `MedicamentRetire` | `medicament.retire` | medicament (prévu) | soin-domicile | medicamentId, medicamentNom, motif, date |
 
 Tant que `notification-service` n'existe pas, les événements marqués « prévu » sont publiés mais aucune file ne les reçoit.
 

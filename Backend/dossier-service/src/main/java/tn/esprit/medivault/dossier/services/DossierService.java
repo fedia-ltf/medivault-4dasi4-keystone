@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.medivault.dossier.clients.UserClient;
 import tn.esprit.medivault.dossier.dto.*;
 import tn.esprit.medivault.dossier.entities.*;
 import tn.esprit.medivault.dossier.exceptions.AccesRefuseException;
@@ -34,6 +35,9 @@ public class DossierService {
     private final LienDossierRepository lienDossierRepository;
     private final DossierMapper dossierMapper;
     private final DossierEventPublisher eventPublisher;
+    private final UserClient userClient;
+
+    static final String ROLE_MEDECIN = "MEDECIN";
 
     // ---- Lecture ----
 
@@ -107,6 +111,8 @@ public class DossierService {
 
     @Transactional
     public ConsultationResponse ajouterConsultation(Long dossierId, ConsultationRequest req) {
+        verifierMedecin(req.medecinId());
+
         Dossier dossier = dossierRepository.findById(dossierId)
                 .orElseThrow(() -> new DossierNotFoundException(
                         "Aucun dossier trouvé avec l'id : " + dossierId));
@@ -146,6 +152,8 @@ public class DossierService {
 
     @Transactional
     public ConsultationResponse modifierConsultation(Long dossierId, Long consultationId, ConsultationUpdateRequest req) {
+        verifierMedecin(req.medecinId());
+
         // Le dossier doit exister (sinon 404)
         dossierRepository.findById(dossierId)
                 .orElseThrow(() -> new DossierNotFoundException(
@@ -179,6 +187,8 @@ public class DossierService {
 
     @Transactional
     public void supprimerConsultation(Long dossierId, Long consultationId, String medecinId) {
+        verifierMedecin(medecinId);
+
         Dossier dossier = dossierRepository.findById(dossierId)
                 .orElseThrow(() -> new DossierNotFoundException(
                         "Aucun dossier trouvé avec l'id : " + dossierId));
@@ -202,6 +212,28 @@ public class DossierService {
 
         dossier.getConsultations().removeIf(c -> c.getId() != null && c.getId().equals(consultationId));
         dossierRepository.save(dossier);
+    }
+
+    /**
+     * Contrat « dossier -> user : le professionnel existe et est actif ? », vérifié avant toute autre règle.
+     * Introuvable, inactif ou autre rôle que MEDECIN : 403. user-service indisponible : 503 (fallback Feign).
+     */
+    private void verifierMedecin(String medecinId) {
+        if (medecinId == null || medecinId.isBlank()) {
+            throw new AccesRefuseException("Aucun médecin indiqué : opération sur la consultation refusée");
+        }
+        UtilisateurResponse compte = userClient.trouverUtilisateur(medecinId);
+        if (compte == null) {
+            throw new AccesRefuseException("Le compte " + medecinId + " est introuvable dans user-service");
+        }
+        if (!ROLE_MEDECIN.equals(compte.role())) {
+            throw new AccesRefuseException("Le compte " + medecinId + " n'est pas un médecin (rôle "
+                    + compte.role() + ") : opération sur la consultation refusée");
+        }
+        if (!compte.actif()) {
+            throw new AccesRefuseException("Le compte du médecin " + medecinId
+                    + " est désactivé : opération sur la consultation refusée");
+        }
     }
 
     @Transactional

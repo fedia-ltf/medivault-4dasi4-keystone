@@ -35,3 +35,11 @@ export interface CreneauRequest {
   dateDebut: string;
   dateFin: string;
 }
+
+export interface ProfessionnelOption {
+  id: string;
+  nom: string;
+  type: 'MEDECIN' | 'LABORANTIN';
+  etablissement?: string;
+  ville?: string;
+}

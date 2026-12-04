@@ -40,12 +40,45 @@ public class Creneau {
     @OneToOne(mappedBy = "creneau", cascade = CascadeType.ALL)
     private RendezVous rendezVous;
 
+    /** Identifiant de la demande d'attente qui bloque temporairement ce créneau pendant une proposition. */
+    @Column(name = "demande_attente_reservee_id")
+    private Long demandeAttenteReserveeId;
+
+    /** Identifiant de la proposition active associée à ce verrou temporaire. */
+    @Column(name = "proposition_reservee_id")
+    private Long propositionReserveeId;
+
+    /** Date d'expiration du verrou temporaire sur le créneau. */
+    @Column(name = "reservation_temporaire_expire_a")
+    private LocalDateTime reservationTemporaireExpireA;
+
+    @Version
+    private Long version;
+
+    public boolean estReserveTemporairement(LocalDateTime maintenant) {
+        return demandeAttenteReserveeId != null
+                && reservationTemporaireExpireA != null
+                && reservationTemporaireExpireA.isAfter(maintenant);
+    }
+
+    public void reserverTemporairement(Long demandeId, Long propositionId, LocalDateTime expireA) {
+        this.demandeAttenteReserveeId = demandeId;
+        this.propositionReserveeId = propositionId;
+        this.reservationTemporaireExpireA = expireA;
+    }
+
+    public void libererReservationTemporaire() {
+        this.demandeAttenteReserveeId = null;
+        this.propositionReserveeId = null;
+        this.reservationTemporaireExpireA = null;
+    }
+
     /**
-     * RG8 : Un créneau est libre s'il n'a aucun rendez-vous, ou seulement un rendez-vous ANNULE.
-     * Un rendez-vous TERMINE a bien occupé le créneau : il n'est plus réservable
-     * (la base n'accepte qu'un rendez-vous par créneau : creneau_id unique).
+     * RG8 + Smart Waitlist : Un créneau est libre s'il n'a aucun rendez-vous actif (null ou ANNULE)
+     * et s'il n'est pas temporairement réservé pour une proposition en liste d'attente non expirée.
      */
     public boolean estLibre() {
-        return rendezVous == null || rendezVous.getStatut() == StatutRdv.ANNULE;
+        boolean aucunRdvActif = rendezVous == null || rendezVous.getStatut() == StatutRdv.ANNULE;
+        return aucunRdvActif && !estReserveTemporairement(LocalDateTime.now());
     }
 }

@@ -64,6 +64,9 @@ eureka:
     prefer-ip-address: true
 
 medivault:
+  waitlist:
+    proposal-expiration-minutes: 15
+    expiration-check-interval-ms: 30000
   rabbitmq:
     exchange: medivault.events
     queues:
@@ -72,6 +75,11 @@ medivault:
       consultation-ajoutee: consultation.ajoutee
       rendezvous-confirme: rendezvous.confirme
       rendezvous-annule: rendezvous.annule
+      waitlist-joined: waitlist.joined
+      waitlist-proposed: waitlist.proposed
+      waitlist-accepted: waitlist.accepted
+      waitlist-rejected: waitlist.rejected
+      waitlist-expired: waitlist.expired
 
 springdoc:
   swagger-ui:

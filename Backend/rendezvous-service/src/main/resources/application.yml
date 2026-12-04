@@ -80,6 +80,10 @@ medivault:
       waitlist-accepted: waitlist.accepted
       waitlist-rejected: waitlist.rejected
       waitlist-expired: waitlist.expired
+      indisponibilite-creee: indisponibilite.creee
+      indisponibilite-annulee: indisponibilite.annulee
+      rendezvous-a-reprogrammer: rendezvous.a-reprogrammer
+      rendezvous-reprogramme: rendezvous.reprogramme
 
 springdoc:
   swagger-ui:

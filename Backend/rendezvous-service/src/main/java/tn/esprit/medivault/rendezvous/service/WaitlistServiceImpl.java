@@ -53,6 +53,7 @@ public class WaitlistServiceImpl implements IWaitlistService {
     private final NotificationAttenteRepository notificationAttenteRepository;
     private final CreneauRepository creneauRepository;
     private final RendezVousRepository rendezVousRepository;
+    private final IndisponibiliteRepository indisponibiliteRepository;
     private final UserClient userClient;
     private final AnalyseClient analyseClient;
     private final RendezvousEventPublisher eventPublisher;
@@ -271,6 +272,11 @@ public class WaitlistServiceImpl implements IWaitlistService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ce créneau est pendant la pause des professionnels (12h00 – 14h00)");
         }
+        if (creneau.estBloque() || indisponibiliteRepository.existsChevauchementActif(
+                creneau.getProfessionnelId(), creneau.getDateDebut(), creneau.getDateFin(), null)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce créneau vient d'être bloqué par une indisponibilité du professionnel");
+        }
 
         creneau.libererReservationTemporaire();
 
@@ -400,7 +406,9 @@ public class WaitlistServiceImpl implements IWaitlistService {
         LocalDateTime maintenant = LocalDateTime.now();
         libererSiReservationExpireeInterne(creneau, maintenant);
 
-        if (!creneau.estLibre() || !creneau.getDateDebut().isAfter(maintenant)) {
+        if (!creneau.estLibre() || !creneau.getDateDebut().isAfter(maintenant)
+                || indisponibiliteRepository.existsChevauchementActif(
+                        creneau.getProfessionnelId(), creneau.getDateDebut(), creneau.getDateFin(), null)) {
             return;
         }
 
@@ -641,7 +649,9 @@ public class WaitlistServiceImpl implements IWaitlistService {
                 LocalDateTime slotFin = slotDebut.plusMinutes(30);
                 curseur = curseur.plusMinutes(30);
 
-                if (!slotDebut.isAfter(maintenant) || estPendantPauseDejeuner(slotDebut, slotFin)) {
+                if (!slotDebut.isAfter(maintenant)
+                        || estPendantPauseDejeuner(slotDebut, slotFin)
+                        || indisponibiliteRepository.existsChevauchementActif(professionnelId, slotDebut, slotFin, null)) {
                     continue;
                 }
 
@@ -788,7 +798,10 @@ public class WaitlistServiceImpl implements IWaitlistService {
 
         LocalTime debutCreneau = creneau.getDateDebut().toLocalTime();
         LocalTime finCreneau = creneau.getDateFin().toLocalTime();
-        if (estPendantPauseDejeuner(creneau.getDateDebut(), creneau.getDateFin())) {
+        if (estPendantPauseDejeuner(creneau.getDateDebut(), creneau.getDateFin())
+                || creneau.estBloque()
+                || indisponibiliteRepository.existsChevauchementActif(
+                        creneau.getProfessionnelId(), creneau.getDateDebut(), creneau.getDateFin(), null)) {
             return false;
         }
         if (debutCreneau.isBefore(demande.getHeureDebut()) || finCreneau.isAfter(demande.getHeureFin())) {
@@ -1017,6 +1030,11 @@ public class WaitlistServiceImpl implements IWaitlistService {
                 .typeProfessionnel(c != null ? c.getTypeProfessionnel() : null)
                 .dateDebut(c != null ? c.getDateDebut() : null)
                 .dateFin(c != null ? c.getDateFin() : null)
+                .indisponibiliteId(rdv.getIndisponibiliteId())
+                .reprogrammeDepuisId(rdv.getReprogrammeDepuisId())
+                .nouveauRendezVousId(rdv.getNouveauRendezVousId())
+                .reprogrammationRefusee(rdv.isReprogrammationRefusee())
+                .dateReprogrammation(rdv.getDateReprogrammation())
                 .build();
     }
 }

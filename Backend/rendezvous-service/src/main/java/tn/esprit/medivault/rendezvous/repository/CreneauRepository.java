@@ -31,5 +31,17 @@ public interface CreneauRepository extends JpaRepository<Creneau, Long> {
 
     boolean existsByProfessionnelIdAndDateDebutAndDateFin(
             String professionnelId, LocalDateTime dateDebut, LocalDateTime dateFin);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Creneau c WHERE c.professionnelId = :professionnelId " +
+           "AND c.dateDebut < :dateFin AND c.dateFin > :dateDebut ORDER BY c.dateDebut ASC")
+    List<Creneau> findChevauchantsForUpdate(
+            @Param("professionnelId") String professionnelId,
+            @Param("dateDebut") LocalDateTime dateDebut,
+            @Param("dateFin") LocalDateTime dateFin);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Creneau c WHERE c.bloqueParIndisponibiliteId = :indisponibiliteId ORDER BY c.dateDebut ASC")
+    List<Creneau> findByBloqueParIndisponibiliteIdForUpdate(@Param("indisponibiliteId") Long indisponibiliteId);
 }
 

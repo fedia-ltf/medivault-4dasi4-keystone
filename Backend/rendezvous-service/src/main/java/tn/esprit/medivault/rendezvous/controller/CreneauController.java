@@ -80,6 +80,13 @@ public class CreneauController {
         return ResponseEntity.ok(creneaux);
     }
 
+    @GetMapping("/professionnel/{professionnelId}/calendrier")
+    @Operation(summary = "Consulter tous les créneaux (libres, réservés, bloqués) pour le calendrier professionnel")
+    public ResponseEntity<List<CreneauResponse>> getCalendrierProfessionnel(
+            @PathVariable("professionnelId") String professionnelId) {
+        return ResponseEntity.ok(rendezvousService.getTousCreneauxProfessionnel(professionnelId));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Consulter un créneau par son identifiant")
     public ResponseEntity<CreneauResponse> getCreneauById(@PathVariable("id") Long id) {

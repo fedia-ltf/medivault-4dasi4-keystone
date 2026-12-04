@@ -5,6 +5,7 @@ import { RendezvousService } from '../services/rendezvous.service';
 import { Creneau, CreneauRequest, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
 import { WaitlistProComponent } from './waitlist-pro';
+import { GestionDisponibilitesComponent } from './gestion-disponibilites';
 
 // Espace professionnel dédié au rôle MEDECIN
 // Permet au médecin de gérer ses créneaux de consultation :
@@ -16,7 +17,7 @@ import { WaitlistProComponent } from './waitlist-pro';
 @Component({
   selector: 'mv-espace-medecin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon, WaitlistProComponent],
+  imports: [FormsModule, Icon, WaitlistProComponent, GestionDisponibilitesComponent],
   template: `
     <div class="space-y-6">
 
@@ -353,6 +354,12 @@ import { WaitlistProComponent } from './waitlist-pro';
           class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'waitlist' ? 'bg-aqua-50 text-aqua-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
           ⏳ Liste d’attente
         </button>
+        <button
+          type="button"
+          (click)="onglet.set('disponibilites')"
+          class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'disponibilites' ? 'bg-rose-50 text-rose-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+          🗓️ Gérer mes disponibilités
+        </button>
       </div>
 
       <!-- Onglet 1 : Mon Agenda -->
@@ -523,6 +530,13 @@ import { WaitlistProComponent } from './waitlist-pro';
         <mv-waitlist-pro [professionnelId]="medecinId()" />
       }
 
+      @if (onglet() === 'disponibilites') {
+        <mv-gestion-disponibilites
+          [professionnelId]="medecinId()"
+          typeProfessionnel="MEDECIN"
+          (changement)="chargerTout()" />
+      }
+
     </div>
   `
 })
@@ -541,7 +555,7 @@ export class EspaceMedecinComponent {
 
   protected messageSucces = signal<string | null>(null);
   protected messageErreur = signal<string | null>(null);
-  protected onglet = signal<'agenda' | 'patients' | 'waitlist'>('agenda');
+  protected onglet = signal<'agenda' | 'patients' | 'waitlist' | 'disponibilites'>('agenda');
 
   // État d'ajout d'un créneau
   protected afficherFormulaireAjout = signal(false);

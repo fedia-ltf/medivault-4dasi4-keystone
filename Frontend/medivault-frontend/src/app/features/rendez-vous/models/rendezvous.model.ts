@@ -7,19 +7,29 @@ export interface Creneau {
   dateDebut: string;
   dateFin: string;
   libre: boolean;
+  bloque?: boolean;
+  bloqueParIndisponibiliteId?: number | null;
 }
+
+export type StatutRdv = 'CONFIRME' | 'ANNULE' | 'TERMINE' | 'A_REPROGRAMMER' | 'REPROGRAMME';
 
 export interface RendezVous {
   id: number;
   patientId: string;
   motif: string;
-  statut: 'CONFIRME' | 'ANNULE' | 'TERMINE';
+  description?: string | null;
+  statut: StatutRdv;
   analyseId: number | null;
   creneauId: number;
   professionnelId: string;
   typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
   dateDebut: string;
   dateFin: string;
+  indisponibiliteId?: number | null;
+  reprogrammeDepuisId?: number | null;
+  nouveauRendezVousId?: number | null;
+  reprogrammationRefusee?: boolean;
+  dateReprogrammation?: string | null;
 }
 
 export interface RendezVousRequest {
@@ -131,4 +141,29 @@ export interface CreneauIndisponible {
   dateDebut: string;
   dateFin: string;
   raison: 'OCCUPE' | 'NON_OUVERT' | string;
+}
+
+export type StatutIndisponibilite = 'ACTIVE' | 'ANNULEE' | 'TERMINEE';
+
+export interface Indisponibilite {
+  id: number;
+  professionnelId: string;
+  typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
+  dateDebut: string;
+  dateFin: string;
+  motif: string;
+  dateCreation: string;
+  statut: StatutIndisponibilite;
+  nombreCreneauxBloques: number;
+  nombreRendezVousImpactes: number;
+  rendezVousImpactes: RendezVous[];
+}
+
+export interface IndisponibiliteRequest {
+  professionnelId: string;
+  typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
+  dateDebut: string;
+  dateFin: string;
+  motif: string;
+  confirmerImpact?: boolean;
 }

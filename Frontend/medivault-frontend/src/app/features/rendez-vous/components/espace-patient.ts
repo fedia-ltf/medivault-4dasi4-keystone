@@ -8,6 +8,7 @@ import { AnalyseService } from '../../analyses/services/analyse.service';
 import { Analyse } from '../../analyses/models/analyse.model';
 import { WaitlistPatientComponent } from './waitlist-patient';
 import { WaitlistService } from '../services/waitlist.service';
+import { IndisponibiliteService } from '../services/indisponibilite.service';
 
 interface PraticienOption {
   id: string;
@@ -281,11 +282,40 @@ interface PraticienOption {
                         🔬 Prescription médicale d'analyse #{{ r.analyseId }} associée
                       </p>
                     }
+                    @if (r.reprogrammeDepuisId) {
+                      <p class="text-xs text-aqua-700 mt-0.5 font-medium">
+                        ↺ Reprogrammé depuis le rendez-vous #{{ r.reprogrammeDepuisId }}
+                      </p>
+                    }
+                    @if (r.statut === 'REPROGRAMME' && r.nouveauRendezVousId) {
+                      <p class="text-xs text-ink-500 mt-0.5">
+                        Remplacé par le nouveau rendez-vous confirmé #{{ r.nouveauRendezVousId }}
+                      </p>
+                    }
+                    @if (r.statut === 'A_REPROGRAMMER') {
+                      <p class="text-xs text-amber-800 mt-1 font-semibold">
+                        ⚠️ Le praticien est indisponible sur ce créneau : veuillez choisir un nouveau créneau{{ r.reprogrammationRefusee ? ' (alternatives précédemment déclinées)' : '' }}.
+                      </p>
+                    }
                   </div>
                 </div>
 
-                <div class="flex items-center gap-2">
-                  @if (r.statut === 'CONFIRME') {
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (r.statut === 'A_REPROGRAMMER') {
+                    <button
+                      type="button"
+                      (click)="ouvrirReprogrammation(r)"
+                      class="btn btn-primary shine px-4 py-2 text-xs font-semibold">
+                      <mv-icon name="calendar" [size]="14" /> Choisir un nouveau créneau
+                    </button>
+                    <button
+                      type="button"
+                      (click)="declinerReprogrammation(r.id)"
+                      class="btn btn-soft px-3.5 py-2 text-xs text-ink-600">
+                      Décliner
+                    </button>
+                  }
+                  @if (r.statut === 'CONFIRME' || r.statut === 'A_REPROGRAMMER') {
                     <button
                       type="button"
                       (click)="annulerRdv(r.id)"
@@ -300,6 +330,47 @@ interface PraticienOption {
         }
       </div>
 
+      <!-- Modale de reprogrammation (créneaux alternatifs) -->
+      @if (rdvAReprogrammer(); as rdv) {
+        <div class="fixed inset-0 z-50 grid place-items-center bg-ink-950/50 backdrop-blur-sm p-4" (click)="rdvAReprogrammer.set(null)">
+          <div class="card w-full max-w-2xl p-6 shadow-2xl enter space-y-4" (click)="$event.stopPropagation()">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="chip bg-amber-100 text-amber-900 text-xs font-bold">Reprogrammation #{{ rdv.id }}</span>
+                <h3 class="mt-1 font-display text-2xl text-ink-900">Choisir un nouveau créneau disponible</h3>
+                <p class="text-xs text-ink-500">
+                  Rendez-vous initial : {{ formaterDateComplete(rdv.dateDebut) }} · {{ rdv.motif }}
+                </p>
+              </div>
+              <button type="button" (click)="rdvAReprogrammer.set(null)" class="text-ink-400 hover:text-ink-800">
+                <mv-icon name="x" [size]="18" />
+              </button>
+            </div>
+
+            @if (chargementAlternatifs()) {
+              <div class="py-8 text-center text-xs text-ink-400">Recherche des créneaux alternatifs disponibles…</div>
+            } @else if (creneauxAlternatifs().length === 0) {
+              <div class="rounded-2xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-500">
+                Aucun créneau alternatif disponible pour le moment. Vous pouvez rejoindre la Smart Waitlist ou réessayer plus tard.
+              </div>
+            } @else {
+              <div class="grid gap-2 sm:grid-cols-3 max-h-72 overflow-y-auto pr-1">
+                @for (c of creneauxAlternatifs(); track c.id) {
+                  <button
+                    type="button"
+                    (click)="confirmerReprogrammation(c.id)"
+                    [disabled]="envoi()"
+                    class="rounded-xl border border-ink-100 bg-white p-3 text-left hover:border-teal-500 hover:bg-teal-50/40 transition">
+                    <p class="text-xs text-ink-400 font-semibold">{{ formaterJour(c.dateDebut) }}</p>
+                    <p class="font-bold text-sm text-ink-900 mt-0.5">{{ formaterHeure(c.dateDebut) }} – {{ formaterHeure(c.dateFin) }}</p>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+
     </div>
   `
 })
@@ -307,8 +378,12 @@ export class EspacePatientComponent {
   protected auth = inject(AuthService);
   protected api = inject(RendezvousService);
   protected waitlist = inject(WaitlistService);
+  private indispoApi = inject(IndisponibiliteService);
 
   protected modeReservation = signal<'classique' | 'waitlist'>('classique');
+  protected rdvAReprogrammer = signal<RendezVous | null>(null);
+  protected creneauxAlternatifs = signal<Creneau[]>([]);
+  protected chargementAlternatifs = signal(false);
 
   protected praticiens: PraticienOption[] = [
     {
@@ -451,6 +526,49 @@ export class EspacePatientComponent {
     });
   }
 
+  ouvrirReprogrammation(rdv: RendezVous) {
+    this.rdvAReprogrammer.set(rdv);
+    this.chargementAlternatifs.set(true);
+    this.indispoApi.creneauxAlternatifs(rdv.id).subscribe({
+      next: liste => {
+        this.creneauxAlternatifs.set(liste);
+        this.chargementAlternatifs.set(false);
+      },
+      error: () => {
+        this.creneauxAlternatifs.set([]);
+        this.chargementAlternatifs.set(false);
+      }
+    });
+  }
+
+  confirmerReprogrammation(nouveauCreneauId: number) {
+    const rdv = this.rdvAReprogrammer();
+    if (!rdv) return;
+    this.envoi.set(true);
+    this.indispoApi.reprogrammer(rdv.id, nouveauCreneauId).subscribe({
+      next: nouveau => {
+        this.envoi.set(false);
+        this.rdvAReprogrammer.set(null);
+        this.confirmation.set(`Rendez-vous #${rdv.id} reprogrammé avec succès pour le ${this.formaterDateComplete(nouveau.dateDebut)} !`);
+        this.rafraichir();
+      },
+      error: (e: { error?: { detail?: string } }) => {
+        this.envoi.set(false);
+        this.erreur.set(e?.error?.detail || 'Impossible de reprogrammer sur ce créneau.');
+      }
+    });
+  }
+
+  declinerReprogrammation(id: number) {
+    this.indispoApi.refuserReprogrammation(id).subscribe({
+      next: () => {
+        this.confirmation.set(`Votre refus des alternatives pour le rendez-vous #${id} a été enregistré ; le rendez-vous est conservé.`);
+        this.rafraichir();
+      },
+      error: () => this.erreur.set('Impossible d’enregistrer le refus.')
+    });
+  }
+
   protected formaterJour(d: string) {
     if (!d) return '';
     return new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -467,10 +585,17 @@ export class EspacePatientComponent {
   }
 
   protected tonStatutBg(s: string) {
-    return s === 'CONFIRME' ? 'bg-emerald-50 text-emerald-600' : (s === 'ANNULE' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600');
+    if (s === 'CONFIRME') return 'bg-emerald-50 text-emerald-600';
+    if (s === 'A_REPROGRAMMER') return 'bg-amber-50 text-amber-700';
+    if (s === 'ANNULE') return 'bg-rose-50 text-rose-600';
+    return 'bg-slate-100 text-slate-600';
   }
 
   protected tonStatutChip(s: string) {
-    return s === 'CONFIRME' ? 'bg-emerald-100 text-emerald-800' : (s === 'ANNULE' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700');
+    if (s === 'CONFIRME') return 'bg-emerald-100 text-emerald-800';
+    if (s === 'A_REPROGRAMMER') return 'bg-amber-100 text-amber-800';
+    if (s === 'REPROGRAMME') return 'bg-indigo-100 text-indigo-700';
+    if (s === 'ANNULE') return 'bg-rose-100 text-rose-800';
+    return 'bg-slate-100 text-slate-700';
   }
 }

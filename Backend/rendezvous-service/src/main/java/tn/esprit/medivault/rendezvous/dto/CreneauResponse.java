@@ -19,4 +19,6 @@ public class CreneauResponse {
     private LocalDateTime dateDebut;
     private LocalDateTime dateFin;
     private boolean libre;
+    private boolean bloque;
+    private Long bloqueParIndisponibiliteId;
 }

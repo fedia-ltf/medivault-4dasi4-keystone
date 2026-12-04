@@ -52,8 +52,16 @@ public class Creneau {
     @Column(name = "reservation_temporaire_expire_a")
     private LocalDateTime reservationTemporaireExpireA;
 
+    /** Identifiant de l'indisponibilité active bloquant ce créneau (null si non bloqué). */
+    @Column(name = "bloque_par_indisponibilite_id")
+    private Long bloqueParIndisponibiliteId;
+
     @Version
     private Long version;
+
+    public boolean estBloque() {
+        return bloqueParIndisponibiliteId != null;
+    }
 
     public boolean estReserveTemporairement(LocalDateTime maintenant) {
         return demandeAttenteReserveeId != null
@@ -74,11 +82,13 @@ public class Creneau {
     }
 
     /**
-     * RG8 + Smart Waitlist : Un créneau est libre s'il n'a aucun rendez-vous actif (null ou ANNULE)
-     * et s'il n'est pas temporairement réservé pour une proposition en liste d'attente non expirée.
+     * RG8 + Smart Waitlist + Smart Availability :
+     * Un créneau est libre s'il n'a aucun rendez-vous actif (null ou ANNULE),
+     * n'est pas temporairement réservé pour une proposition waitlist non expirée,
+     * et n'est pas bloqué par une indisponibilité active.
      */
     public boolean estLibre() {
         boolean aucunRdvActif = rendezVous == null || rendezVous.getStatut() == StatutRdv.ANNULE;
-        return aucunRdvActif && !estReserveTemporairement(LocalDateTime.now());
+        return aucunRdvActif && !estBloque() && !estReserveTemporairement(LocalDateTime.now());
     }
 }

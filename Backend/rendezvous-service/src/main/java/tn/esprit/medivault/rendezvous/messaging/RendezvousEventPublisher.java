@@ -6,8 +6,12 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import tn.esprit.medivault.rendezvous.event.IndisponibiliteAnnuleeEvent;
+import tn.esprit.medivault.rendezvous.event.IndisponibiliteCreeeEvent;
+import tn.esprit.medivault.rendezvous.event.RendezVousAReprogrammerEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousAnnuleEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousConfirmeEvent;
+import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammeEvent;
 import tn.esprit.medivault.rendezvous.event.WaitlistJoinedEvent;
 import tn.esprit.medivault.rendezvous.event.WaitlistSlotAcceptedEvent;
 import tn.esprit.medivault.rendezvous.event.WaitlistSlotExpiredEvent;
@@ -45,6 +49,18 @@ public class RendezvousEventPublisher {
     @Value("${medivault.rabbitmq.routing-keys.waitlist-expired:waitlist.expired}")
     private String routingKeyWaitlistExpired;
 
+    @Value("${medivault.rabbitmq.routing-keys.indisponibilite-creee:indisponibilite.creee}")
+    private String routingKeyIndisponibiliteCreee;
+
+    @Value("${medivault.rabbitmq.routing-keys.indisponibilite-annulee:indisponibilite.annulee}")
+    private String routingKeyIndisponibiliteAnnulee;
+
+    @Value("${medivault.rabbitmq.routing-keys.rendezvous-a-reprogrammer:rendezvous.a-reprogrammer}")
+    private String routingKeyRendezVousAReprogrammer;
+
+    @Value("${medivault.rabbitmq.routing-keys.rendezvous-reprogramme:rendezvous.reprogramme}")
+    private String routingKeyRendezVousReprogramme;
+
     public void publierRendezVousConfirme(RendezVousConfirmeEvent event) {
         publier(routingKeyRendezVousConfirme, "RendezVousConfirme", event);
     }
@@ -71,6 +87,22 @@ public class RendezvousEventPublisher {
 
     public void publierWaitlistExpired(WaitlistSlotExpiredEvent event) {
         publier(routingKeyWaitlistExpired, "WaitlistSlotExpired", event);
+    }
+
+    public void publierIndisponibiliteCreee(IndisponibiliteCreeeEvent event) {
+        publier(routingKeyIndisponibiliteCreee, "IndisponibiliteCreee", event);
+    }
+
+    public void publierIndisponibiliteAnnulee(IndisponibiliteAnnuleeEvent event) {
+        publier(routingKeyIndisponibiliteAnnulee, "IndisponibiliteAnnulee", event);
+    }
+
+    public void publierRendezVousAReprogrammer(RendezVousAReprogrammerEvent event) {
+        publier(routingKeyRendezVousAReprogrammer, "RendezVousAReprogrammer", event);
+    }
+
+    public void publierRendezVousReprogramme(RendezVousReprogrammeEvent event) {
+        publier(routingKeyRendezVousReprogramme, "RendezVousReprogramme", event);
     }
 
     private void publier(String routingKey, String nomEvenement, Object event) {

@@ -63,6 +63,9 @@ class SmartWaitlistIntegrationTest {
     @Autowired
     private NotificationAttenteRepository notificationAttenteRepository;
 
+    @Autowired
+    private IndisponibiliteRepository indisponibiliteRepository;
+
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
 
@@ -79,6 +82,7 @@ class SmartWaitlistIntegrationTest {
         demandeAttenteRepository.deleteAll();
         rendezVousRepository.deleteAll();
         creneauRepository.deleteAll();
+        indisponibiliteRepository.deleteAll();
         reset(rabbitTemplate, userClient, analyseClient);
     }
 

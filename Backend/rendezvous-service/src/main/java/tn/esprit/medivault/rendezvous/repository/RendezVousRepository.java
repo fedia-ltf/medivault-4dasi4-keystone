@@ -14,6 +14,10 @@ import java.util.Optional;
 @Repository
 public interface RendezVousRepository extends JpaRepository<RendezVous, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM RendezVous r WHERE r.id = :id")
+    Optional<RendezVous> findByIdForUpdate(@Param("id") Long id);
+
     List<RendezVous> findByPatientId(String patientId);
 
     List<RendezVous> findByPatientIdOrderByCreneauDateDebutDesc(String patientId);
@@ -32,5 +36,16 @@ public interface RendezVousRepository extends JpaRepository<RendezVous, Long> {
             @Param("statut") StatutRdv statut,
             @Param("dateDebut") LocalDateTime dateDebut,
             @Param("dateFin") LocalDateTime dateFin);
+
+    @Query("SELECT r FROM RendezVous r WHERE r.creneau.professionnelId = :professionnelId " +
+           "AND r.statut = :statut AND r.creneau.dateDebut < :dateFin AND r.creneau.dateFin > :dateDebut " +
+           "ORDER BY r.creneau.dateDebut ASC")
+    List<RendezVous> findImpactesParPeriode(
+            @Param("professionnelId") String professionnelId,
+            @Param("statut") StatutRdv statut,
+            @Param("dateDebut") LocalDateTime dateDebut,
+            @Param("dateFin") LocalDateTime dateFin);
+
+    List<RendezVous> findByIndisponibiliteIdOrderByCreneauDateDebutAsc(Long indisponibiliteId);
 }
 

@@ -29,8 +29,8 @@ export class Topbar {
   protected readonly notifications = computed(() => {
     const wl = this.waitlist.notifications().slice(0, 5).map(n => ({
       id: n.id,
-      icon: n.type === 'PROPOSITION' ? 'calendar' : (n.type === 'CONFIRMATION' ? 'check' : 'clock'),
-      ton: n.type === 'PROPOSITION' ? 'text-amber-700 bg-amber-50' : (n.type === 'CONFIRMATION' ? 'text-emerald-600 bg-emerald-50' : 'text-ink-600 bg-ink-50'),
+      icon: n.type === 'PROPOSITION' ? 'calendar' : (n.type === 'REPROGRAMMATION' ? 'alert' : (n.type === 'CONFIRMATION' ? 'check' : 'clock')),
+      ton: n.type === 'PROPOSITION' || n.type === 'REPROGRAMMATION' ? 'text-amber-700 bg-amber-50' : (n.type === 'CONFIRMATION' ? 'text-emerald-600 bg-emerald-50' : 'text-ink-600 bg-ink-50'),
       titre: n.titre,
       texte: n.message,
       quand: new Date(n.dateCreation).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),

@@ -5,6 +5,7 @@ import { RendezvousService } from '../services/rendezvous.service';
 import { Creneau, CreneauRequest, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
 import { WaitlistProComponent } from './waitlist-pro';
+import { GestionDisponibilitesComponent } from './gestion-disponibilites';
 
 // Espace professionnel dédié au rôle LABORANTIN
 // Permet au laboratoire de gérer ses créneaux de prélèvement :
@@ -16,7 +17,7 @@ import { WaitlistProComponent } from './waitlist-pro';
 @Component({
   selector: 'mv-espace-laborantin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon, WaitlistProComponent],
+  imports: [FormsModule, Icon, WaitlistProComponent, GestionDisponibilitesComponent],
   template: `
     <div class="space-y-6">
 
@@ -359,6 +360,12 @@ import { WaitlistProComponent } from './waitlist-pro';
           class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'waitlist' ? 'bg-violet-50 text-violet-800 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
           ⏳ Liste d’attente
         </button>
+        <button
+          type="button"
+          (click)="onglet.set('disponibilites')"
+          class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'disponibilites' ? 'bg-rose-50 text-rose-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+          🗓️ Gérer mes disponibilités
+        </button>
       </div>
 
       <!-- Onglet 1 : Rendez-vous d'analyses & Patients attendus -->
@@ -539,6 +546,13 @@ import { WaitlistProComponent } from './waitlist-pro';
         <mv-waitlist-pro [professionnelId]="laboId()" />
       }
 
+      @if (onglet() === 'disponibilites') {
+        <mv-gestion-disponibilites
+          [professionnelId]="laboId()"
+          typeProfessionnel="LABORANTIN"
+          (changement)="chargerTout()" />
+      }
+
     </div>
   `
 })
@@ -557,7 +571,7 @@ export class EspaceLaborantinComponent {
 
   protected messageSucces = signal<string | null>(null);
   protected messageErreur = signal<string | null>(null);
-  protected onglet = signal<'analyses' | 'agenda' | 'waitlist'>('analyses');
+  protected onglet = signal<'analyses' | 'agenda' | 'waitlist' | 'disponibilites'>('analyses');
 
   // Ajout
   protected afficherFormulaireAjout = signal(false);

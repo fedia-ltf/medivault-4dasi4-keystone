@@ -32,11 +32,15 @@ import java.util.stream.Collectors;
 @Slf4j
 public class RendezvousServiceImpl implements IRendezvousService {
 
+    private static final LocalTime PAUSE_DEJEUNER_DEBUT = LocalTime.of(12, 0);
+    private static final LocalTime PAUSE_DEJEUNER_FIN = LocalTime.of(14, 0);
+
     private final CreneauRepository creneauRepository;
     private final RendezVousRepository rendezVousRepository;
     private final UserClient userClient;
     private final AnalyseClient analyseClient;
     private final RendezvousEventPublisher eventPublisher;
+    private final IWaitlistService waitlistService;
 
     @Override
     @Transactional
@@ -73,19 +77,23 @@ public class RendezvousServiceImpl implements IRendezvousService {
                 while (current.isBefore(heureFin)) {
                     LocalDateTime start = LocalDateTime.of(date, current);
                     LocalDateTime end = start.plusMinutes(30);
-                    nouveauxCreneaux.add(Creneau.builder()
-                            .professionnelId(professionnelId)
-                            .typeProfessionnel(type)
-                            .dateDebut(start)
-                            .dateFin(end)
-                            .build());
+                    if (!estPendantPauseDejeuner(start, end)
+                            && !creneauRepository.existsByProfessionnelIdAndDateDebutAndDateFin(professionnelId, start, end)) {
+                        nouveauxCreneaux.add(Creneau.builder()
+                                .professionnelId(professionnelId)
+                                .typeProfessionnel(type)
+                                .dateDebut(start)
+                                .dateFin(end)
+                                .build());
+                    }
                     current = current.plusMinutes(30);
                 }
             }
         }
 
-        List<Creneau> saved = creneauRepository.saveAll(nouveauxCreneaux);
+        List<Creneau> saved = creneauRepository.saveAllAndFlush(nouveauxCreneaux);
         log.info("{} créneaux générés pour le professionnel {}", saved.size(), professionnelId);
+        saved.forEach(c -> waitlistService.rechercherEtProposerPourCreneau(c.getId()));
         return saved.stream().map(this::mapToCreneauResponse).collect(Collectors.toList());
     }
 
@@ -103,6 +111,7 @@ public class RendezvousServiceImpl implements IRendezvousService {
 
         return creneaux.stream()
                 .filter(Creneau::estLibre)
+                .filter(c -> !estPendantPauseDejeuner(c.getDateDebut(), c.getDateFin()))
                 .map(this::mapToCreneauResponse)
                 .collect(Collectors.toList());
     }
@@ -110,8 +119,20 @@ public class RendezvousServiceImpl implements IRendezvousService {
     @Override
     @Transactional
     public RendezVousResponse prendreRendezVous(RendezVousRequest request) {
-        Creneau creneau = creneauRepository.findById(request.getCreneauId())
+        Creneau creneau = creneauRepository.findByIdForUpdate(request.getCreneauId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Créneau introuvable"));
+
+        if (estPendantPauseDejeuner(creneau.getDateDebut(), creneau.getDateFin())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Impossible de réserver entre 12h00 et 14h00 (pause des professionnels)");
+        }
+
+        waitlistService.libererSiReservationExpiree(creneau.getId());
+
+        if (creneau.estReserveTemporairement(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce créneau est temporairement réservé pour un patient de la liste d'attente");
+        }
 
         // RG8 : Vérification de la disponibilité du créneau
         if (!creneau.estLibre()) {
@@ -187,7 +208,7 @@ public class RendezvousServiceImpl implements IRendezvousService {
         }
 
         rdv.annuler();
-        RendezVous saved = rendezVousRepository.save(rdv);
+        RendezVous saved = rendezVousRepository.saveAndFlush(rdv);
         Creneau creneau = saved.getCreneau();
 
         // Publication de l'événement RendezVousAnnule (repasse l'analyse EN_ATTENTE, accès RETIRE)
@@ -201,6 +222,9 @@ public class RendezvousServiceImpl implements IRendezvousService {
         eventPublisher.publierRendezVousAnnule(annuleEvent);
 
         log.info("Rendez-vous {} annulé et événement RendezVousAnnule publié", id);
+        if (creneau != null && creneau.getDateDebut().isAfter(LocalDateTime.now())) {
+            waitlistService.rechercherEtProposerPourCreneau(creneau.getId());
+        }
         return mapToRendezVousResponse(saved);
     }
 
@@ -218,39 +242,57 @@ public class RendezvousServiceImpl implements IRendezvousService {
         if (request.getDateFin().isBefore(request.getDateDebut())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date de fin doit être postérieure à la date de début");
         }
+        if (estPendantPauseDejeuner(request.getDateDebut(), request.getDateFin())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels)");
+        }
         Creneau c = Creneau.builder()
                 .professionnelId(request.getProfessionnelId())
                 .typeProfessionnel(request.getTypeProfessionnel() != null ? request.getTypeProfessionnel() : TypeProfessionnel.MEDECIN)
                 .dateDebut(request.getDateDebut())
                 .dateFin(request.getDateFin())
                 .build();
-        Creneau saved = creneauRepository.save(c);
+        Creneau saved = creneauRepository.saveAndFlush(c);
         log.info("Créneau {} créé manuellement pour le professionnel {}", saved.getId(), saved.getProfessionnelId());
+        waitlistService.rechercherEtProposerPourCreneau(saved.getId());
         return mapToCreneauResponse(saved);
     }
 
     @Override
     @Transactional
     public CreneauResponse modifierCreneau(Long id, CreneauRequest request) {
-        Creneau c = creneauRepository.findById(id)
+        Creneau c = creneauRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Créneau introuvable"));
         if (!c.estLibre()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de modifier un créneau déjà réservé");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de modifier un créneau déjà réservé ou proposé");
+        }
+        LocalDateTime nouveauDebut = request.getDateDebut() != null ? request.getDateDebut() : c.getDateDebut();
+        LocalDateTime nouveauFin = request.getDateFin() != null ? request.getDateFin() : c.getDateFin();
+        if (estPendantPauseDejeuner(nouveauDebut, nouveauFin)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels)");
         }
         if (request.getDateDebut() != null) c.setDateDebut(request.getDateDebut());
         if (request.getDateFin() != null) c.setDateFin(request.getDateFin());
-        Creneau updated = creneauRepository.save(c);
+        Creneau updated = creneauRepository.saveAndFlush(c);
         log.info("Créneau {} modifié avec succès", id);
+        waitlistService.rechercherEtProposerPourCreneau(updated.getId());
         return mapToCreneauResponse(updated);
+    }
+
+    private static boolean estPendantPauseDejeuner(LocalDateTime debut, LocalDateTime fin) {
+        if (debut == null || fin == null) return false;
+        return debut.toLocalTime().isBefore(PAUSE_DEJEUNER_FIN)
+                && fin.toLocalTime().isAfter(PAUSE_DEJEUNER_DEBUT);
     }
 
     @Override
     @Transactional
     public void supprimerCreneau(Long id) {
-        Creneau creneau = creneauRepository.findById(id)
+        Creneau creneau = creneauRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Créneau introuvable"));
         if (!creneau.estLibre()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de supprimer un créneau déjà réservé");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de supprimer un créneau déjà réservé ou proposé");
         }
         creneauRepository.delete(creneau);
         log.info("Créneau {} supprimé avec succès", id);
@@ -312,6 +354,7 @@ public class RendezvousServiceImpl implements IRendezvousService {
         ).ifPresent(rdv -> {
             rdv.terminer();
             rendezVousRepository.save(rdv);
+            waitlistService.marquerDemandeTermineePourRendezVous(rdv.getId());
             log.info("Rendez-vous {} clôturé (TERMINE) suite à la consultation du patient {} chez le médecin {}",
                     rdv.getId(), patientId, medecinId);
         });

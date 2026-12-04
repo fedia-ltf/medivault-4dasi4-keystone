@@ -4,6 +4,7 @@ import { Icon } from '../../../shared/icon';
 import { RendezvousService } from '../services/rendezvous.service';
 import { Creneau, CreneauRequest, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
+import { WaitlistProComponent } from './waitlist-pro';
 
 // Espace professionnel dédié au rôle MEDECIN
 // Permet au médecin de gérer ses créneaux de consultation :
@@ -15,7 +16,7 @@ import { AuthService } from '../../../core/auth.service';
 @Component({
   selector: 'mv-espace-medecin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, WaitlistProComponent],
   template: `
     <div class="space-y-6">
 
@@ -346,6 +347,12 @@ import { AuthService } from '../../../core/auth.service';
           class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'patients' ? 'bg-aqua-50 text-aqua-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
           👥 Mes Patients Attendus ({{ mesRdv().length }})
         </button>
+        <button
+          type="button"
+          (click)="onglet.set('waitlist')"
+          class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'waitlist' ? 'bg-aqua-50 text-aqua-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+          ⏳ Liste d’attente
+        </button>
       </div>
 
       <!-- Onglet 1 : Mon Agenda -->
@@ -512,6 +519,10 @@ import { AuthService } from '../../../core/auth.service';
         </div>
       }
 
+      @if (onglet() === 'waitlist') {
+        <mv-waitlist-pro [professionnelId]="medecinId()" />
+      }
+
     </div>
   `
 })
@@ -530,7 +541,7 @@ export class EspaceMedecinComponent {
 
   protected messageSucces = signal<string | null>(null);
   protected messageErreur = signal<string | null>(null);
-  protected onglet = signal<'agenda' | 'patients'>('agenda');
+  protected onglet = signal<'agenda' | 'patients' | 'waitlist'>('agenda');
 
   // État d'ajout d'un créneau
   protected afficherFormulaireAjout = signal(false);
@@ -600,6 +611,10 @@ export class EspaceMedecinComponent {
       this.messageErreur.set("L'heure de fin doit être postérieure à l'heure de début.");
       return;
     }
+    if (debut < '14:00' && fin > '12:00') {
+      this.messageErreur.set('Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels).');
+      return;
+    }
 
     this.enSauvegarde.set(true);
     this.messageErreur.set(null);
@@ -665,6 +680,10 @@ export class EspaceMedecinComponent {
 
     if (new Date(dateDebut) >= new Date(dateFin)) {
       this.messageErreur.set("L'heure de fin doit être postérieure à l'heure de début.");
+      return;
+    }
+    if (debut < '14:00' && fin > '12:00') {
+      this.messageErreur.set('Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels).');
       return;
     }
 

@@ -710,6 +710,10 @@ export class EspaceAdminComponent {
       this.erreurModale.set("L'heure de fin doit être postérieure à l'heure de début.");
       return;
     }
+    if (this.formDebut < '14:00' && this.formFin > '12:00') {
+      this.erreurModale.set('Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels).');
+      return;
+    }
 
     this.actionEnCours.set(true);
     this.erreurModale.set(null);

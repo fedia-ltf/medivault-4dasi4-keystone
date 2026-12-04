@@ -1,6 +1,8 @@
 package tn.esprit.medivault.rendezvous.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -8,6 +10,7 @@ import tn.esprit.medivault.rendezvous.entity.Creneau;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface CreneauRepository extends JpaRepository<Creneau, Long> {
@@ -21,5 +24,12 @@ public interface CreneauRepository extends JpaRepository<Creneau, Long> {
             @Param("debutJournee") LocalDateTime debutJournee,
             @Param("finJournee") LocalDateTime finJournee
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Creneau c WHERE c.id = :id")
+    Optional<Creneau> findByIdForUpdate(@Param("id") Long id);
+
+    boolean existsByProfessionnelIdAndDateDebutAndDateFin(
+            String professionnelId, LocalDateTime dateDebut, LocalDateTime dateFin);
 }
 

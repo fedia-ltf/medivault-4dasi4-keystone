@@ -43,3 +43,92 @@ export interface ProfessionnelOption {
   etablissement?: string;
   ville?: string;
 }
+
+export type StatutDemandeAttente =
+  | 'EN_ATTENTE'
+  | 'PROPOSE'
+  | 'ACCEPTEE'
+  | 'REFUSEE'
+  | 'EXPIREE'
+  | 'ANNULEE'
+  | 'TERMINEE';
+
+export type PreferenceMoment = 'INDIFFERENT' | 'MATIN' | 'APRES_MIDI';
+
+export type JourSemaine = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY';
+
+export interface PropositionAttente {
+  id: number;
+  demandeAttenteId: number;
+  creneauId: number;
+  patientId: string;
+  professionnelId: string;
+  dateDebutCreneau: string;
+  dateFinCreneau: string;
+  dateProposition: string;
+  dateExpiration: string;
+  dateReponse?: string | null;
+  statut: StatutDemandeAttente;
+}
+
+export interface DemandeAttente {
+  id: number;
+  patientId: string;
+  professionnelId: string;
+  typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
+  dateDebutSouhaitee: string;
+  dateFinSouhaitee: string;
+  joursPreferes: JourSemaine[];
+  heureDebut: string;
+  heureFin: string;
+  preferenceMoment: PreferenceMoment;
+  motif: string;
+  description?: string | null;
+  analyseId?: number | null;
+  dateInscription: string;
+  statut: StatutDemandeAttente;
+  creneauProposeId?: number | null;
+  propositionActiveId?: number | null;
+  dateExpirationProposition?: string | null;
+  rendezVousConfirmeId?: number | null;
+  propositionActive?: PropositionAttente | null;
+  propositions: PropositionAttente[];
+}
+
+export interface DemandeAttenteRequest {
+  patientId: string;
+  professionnelId: string;
+  typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
+  dateDebutSouhaitee: string;
+  dateFinSouhaitee: string;
+  joursPreferes: JourSemaine[];
+  heureDebut: string;
+  heureFin: string;
+  preferenceMoment: PreferenceMoment;
+  motif: string;
+  description?: string;
+  analyseId?: number | null;
+}
+
+export interface NotificationAttente {
+  id: number;
+  patientId: string;
+  demandeAttenteId: number;
+  propositionId?: number | null;
+  creneauId?: number | null;
+  type: string;
+  titre: string;
+  message: string;
+  dateCreation: string;
+  dateExpiration?: string | null;
+  lue: boolean;
+}
+
+export interface CreneauIndisponible {
+  professionnelId: string;
+  typeProfessionnel: 'MEDECIN' | 'LABORANTIN';
+  date: string;
+  dateDebut: string;
+  dateFin: string;
+  raison: 'OCCUPE' | 'NON_OUVERT' | string;
+}

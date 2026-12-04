@@ -2,10 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { Icon } from '../../../shared/icon';
 import { RendezvousService } from '../services/rendezvous.service';
-import { Creneau, RendezVous } from '../models/rendezvous.model';
+import { Creneau, ProfessionnelOption, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
 import { AnalyseService } from '../../analyses/services/analyse.service';
 import { Analyse } from '../../analyses/models/analyse.model';
+import { WaitlistPatientComponent } from './waitlist-patient';
+import { WaitlistService } from '../services/waitlist.service';
 
 interface PraticienOption {
   id: string;
@@ -17,11 +19,12 @@ interface PraticienOption {
 }
 
 // Espace dédié pour le rôle PATIENT
-// Aucune saisie d'identifiants (patientId et creneauId automatiques)
+// Option A : Réservation classique d'un créneau libre
+// Option B : Liste d'attente intelligente (Smart Waitlist) avec préférences de disponibilité
 @Component({
   selector: 'mv-espace-patient',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, WaitlistPatientComponent],
   template: `
     <div class="space-y-6">
 
@@ -47,6 +50,34 @@ interface PraticienOption {
           </div>
         </div>
       </div>
+
+      <!-- Sélecteur Option A (Réservation classique) / Option B (Ma liste d'attente) -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-grid grid-cols-2 rounded-full bg-white p-1 text-sm font-bold shadow-[0_10px_24px_-18px_rgba(30,64,140,.6)]">
+          <button
+            type="button"
+            (click)="modeReservation.set('classique')"
+            class="rounded-full px-5 py-2 transition-all duration-300 {{ modeReservation() === 'classique' ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow' : 'text-ink-500 hover:text-ink-900' }}">
+            Option A · Réservation classique
+          </button>
+          <button
+            type="button"
+            (click)="modeReservation.set('waitlist')"
+            class="rounded-full px-5 py-2 transition-all duration-300 flex items-center justify-center gap-2 {{ modeReservation() === 'waitlist' ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow' : 'text-ink-500 hover:text-ink-900' }}">
+            <span>Option B · Ma liste d’attente</span>
+            @if (waitlist.nonLues() > 0) {
+              <span class="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-ink-950">{{ waitlist.nonLues() }}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      @if (modeReservation() === 'waitlist') {
+        <mv-waitlist-patient
+          [praticiens]="praticiensWaitlist()"
+          [analysesEnAttente]="analysesEnAttente()"
+          (rdvConfirme)="rafraichir()" />
+      } @else {
 
       <!-- Messages de confirmation ou erreur -->
       @if (confirmation()) {
@@ -202,6 +233,7 @@ interface PraticienOption {
           </form>
         }
       </div>
+      }
 
       <!-- Section : Mes Rendez-vous & Annulation -->
       <div class="card p-6 lg:p-8">
@@ -274,6 +306,9 @@ interface PraticienOption {
 export class EspacePatientComponent {
   protected auth = inject(AuthService);
   protected api = inject(RendezvousService);
+  protected waitlist = inject(WaitlistService);
+
+  protected modeReservation = signal<'classique' | 'waitlist'>('classique');
 
   protected praticiens: PraticienOption[] = [
     {
@@ -293,6 +328,10 @@ export class EspacePatientComponent {
       icon: 'flask'
     }
   ];
+
+  protected praticiensWaitlist = computed<ProfessionnelOption[]>(() =>
+    this.praticiens.map(p => ({ id: p.id, nom: p.nom, type: p.type, etablissement: p.nom, ville: p.adresse }))
+  );
 
   protected praticienChoisi = signal<PraticienOption | null>(null);
   protected creneauxLibres = signal<Creneau[]>([]);
@@ -314,6 +353,19 @@ export class EspacePatientComponent {
   protected chargement = signal(true);
 
   constructor() {
+    this.api.professionnelsRdv().subscribe(profs => {
+      if (profs.length > 0) {
+        this.praticiens = profs.map(p => ({
+          id: p.id,
+          nom: p.nom,
+          specialite: p.type === 'MEDECIN' ? 'Médecin' : 'Laboratoire d’analyses',
+          type: p.type,
+          adresse: p.ville || 'Tunisie',
+          icon: p.type === 'MEDECIN' ? 'stethoscope' : 'flask'
+        }));
+        this.selectionnerPraticien(this.praticiens[0]);
+      }
+    });
     this.rafraichir();
     // Sélectionner Dr Karim par défaut pour une prise en main immédiate
     this.selectionnerPraticien(this.praticiens[0]);

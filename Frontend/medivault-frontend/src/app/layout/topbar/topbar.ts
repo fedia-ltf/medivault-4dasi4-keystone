@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,6 +6,7 @@ import { filter } from 'rxjs';
 import { Icon } from '../../shared/icon';
 import { AuthService } from '../../core/auth.service';
 import { LayoutService } from '../layout.service';
+import { WaitlistService } from '../../features/rendez-vous/services/waitlist.service';
 
 // En-tête commun : titre de la page, recherche, heure, notifications, profil
 @Component({
@@ -18,17 +19,26 @@ import { LayoutService } from '../layout.service';
 export class Topbar {
   protected auth = inject(AuthService);
   protected layout = inject(LayoutService);
+  protected waitlist = inject(WaitlistService);
   private router = inject(Router);
 
   protected notifOuvert = signal(false);
   protected titre = signal('MediVault');
   protected heure = signal(new Date());
 
-  protected readonly notifications = [
-    { icon: 'alert', ton: 'text-amber-600 bg-amber-50', titre: 'Interaction GRAVE détectée', texte: 'Coumadine + Advil · ordonnance ORD-A7F3', quand: 'il y a 4 min' },
-    { icon: 'check', ton: 'text-emerald-600 bg-emerald-50', titre: 'Ordonnance délivrée', texte: 'Pharmacie Centrale · Ahmed T.', quand: 'il y a 22 min' },
-    { icon: 'flask', ton: 'text-iris-500 bg-indigo-50', titre: 'Résultat disponible', texte: 'Bilan lipidique · Sarra M.', quand: 'il y a 1 h' }
-  ];
+  protected readonly notifications = computed(() => {
+    const wl = this.waitlist.notifications().slice(0, 5).map(n => ({
+      id: n.id,
+      icon: n.type === 'PROPOSITION' ? 'calendar' : (n.type === 'CONFIRMATION' ? 'check' : 'clock'),
+      ton: n.type === 'PROPOSITION' ? 'text-amber-700 bg-amber-50' : (n.type === 'CONFIRMATION' ? 'text-emerald-600 bg-emerald-50' : 'text-ink-600 bg-ink-50'),
+      titre: n.titre,
+      texte: n.message,
+      quand: new Date(n.dateCreation).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      lue: n.lue,
+      waitlist: true
+    }));
+    return wl;
+  });
 
   constructor() {
     // Le titre vient de « data: { title } » de la route active
@@ -43,7 +53,25 @@ export class Topbar {
       .pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed())
       .subscribe(majTitre);
 
+    effect(() => {
+      const u = this.auth.utilisateur();
+      if (u?.role === 'PATIENT' && u.id) {
+        this.waitlist.chargerNotifications(u.id).subscribe({ error: () => void 0 });
+        this.waitlist.demarrerFlux(u.id);
+      } else {
+        this.waitlist.arreterFlux();
+      }
+    });
+
     const timer = setInterval(() => this.heure.set(new Date()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
+  protected ouvrirNotification(id: number, lue: boolean) {
+    if (!lue) {
+      this.waitlist.marquerLue(id).subscribe({ error: () => void 0 });
+    }
+    this.notifOuvert.set(false);
+    this.router.navigateByUrl('/app/rendez-vous');
   }
 }

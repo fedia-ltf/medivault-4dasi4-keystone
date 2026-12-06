@@ -108,6 +108,7 @@ medivault:
       soin-realise: notification.soin-realise
       mesure-alerte: notification.mesure-alerte
       plan-suivi-cree: notification.plan-suivi-cree
+      infirmier-affecte: notification.infirmier-affecte
       rendezvous-confirme: notification.rendezvous-confirme
       rendezvous-annule: notification.rendezvous-annule
       waitlist-joined: notification.waitlist-joined
@@ -131,6 +132,7 @@ medivault:
       soin-realise: soin.realise
       mesure-alerte: mesure.alerte
       plan-suivi-cree: plan.suivi.cree
+      infirmier-affecte: visite.infirmier.affecte
       rendezvous-confirme: rendezvous.confirme
       rendezvous-annule: rendezvous.annule
       waitlist-joined: waitlist.joined

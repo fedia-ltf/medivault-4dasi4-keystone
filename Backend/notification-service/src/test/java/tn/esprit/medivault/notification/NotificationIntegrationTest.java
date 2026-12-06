@@ -397,4 +397,27 @@ class NotificationIntegrationTest {
         assertThat(pharmacie).hasSize(1);
         assertThat(pharmacie.get(0).priorite()).isEqualTo(PrioriteNotification.HAUTE);
     }
+
+    @Test
+    void infirmierAffectePrevientLePatientEtLeMedecinDuSuivi() {
+        when(userClient.trouverParId("pharmacie-centrale")).thenReturn(new UtilisateurSummaryResponse(
+                "pharmacie-centrale", "Mansour", "Sami", "pharmacie.centrale@medivault.tn", "PHARMACIEN", true,
+                "Pharmacie Centrale"));
+        when(userClient.trouverParId("patient-affecte")).thenReturn(new UtilisateurSummaryResponse(
+                "patient-affecte", "Ben Ali", "Ahmed", "ahmed.benali@medivault.tn", "PATIENT", true));
+
+        soinListener.onInfirmierAffecte(new InfirmierAffecteEvent(42L, "patient-affecte", "medecin-affecte",
+                "pharmacie-centrale", "GLYCEMIE", LocalDateTime.of(2026, 12, 17, 10, 0), "8 rue Ibn Khaldoun, Ariana",
+                "Sonia Ben Ali", "+216 22 333 444"), "aff-1");
+
+        var patient = notificationService.listerPourDestinataire("patient-affecte", false, false, null);
+        assertThat(patient).hasSize(1);
+        assertThat(patient.get(0).titre()).isEqualTo("Soin à domicile confirmé");
+        assertThat(patient.get(0).message()).contains("Pharmacie Centrale", "glycémie", "17/12/2026 à 10:00",
+                "Sonia Ben Ali", "+216 22 333 444", "8 rue Ibn Khaldoun");
+
+        var medecin = notificationService.listerPourDestinataire("medecin-affecte", false, false, null);
+        assertThat(medecin).hasSize(1);
+        assertThat(medecin.get(0).message()).contains("Ahmed Ben Ali");
+    }
 }

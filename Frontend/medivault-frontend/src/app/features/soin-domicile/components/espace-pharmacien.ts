@@ -229,12 +229,12 @@ export class EspacePharmacien implements OnInit {
         this.enAffectation.set(null);
         if (r.whatsappEnvoye) {
           fenetre?.close();                       // déjà envoyé automatiquement par le backend
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId}. Message WhatsApp envoyé à ${i.nomComplet}.`);
+          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). Message WhatsApp envoyé à ${i.nomComplet}.`);
         } else if (fenetre) {
           this.ouvrirDansWhatsApp(r.id, fenetre); // WhatsApp s'ouvre avec le message prêt : il reste à cliquer sur Envoyer
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId}. WhatsApp est ouvert avec le message pour ${i.nomComplet} : cliquez sur Envoyer.`);
+          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). WhatsApp est ouvert avec le message pour ${i.nomComplet} : cliquez sur Envoyer.`);
         } else {
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId}. ${i.nomComplet} n'a pas de numéro : pas de message WhatsApp.`);
+          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). ${i.nomComplet} n'a pas de numéro : pas de message WhatsApp.`);
         }
         this.charger();
       },

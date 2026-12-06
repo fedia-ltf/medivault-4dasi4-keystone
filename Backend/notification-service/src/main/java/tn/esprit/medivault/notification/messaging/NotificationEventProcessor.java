@@ -360,6 +360,72 @@ public class NotificationEventProcessor {
         enregistrerSiNouveau(cle, "PlanSuiviCree", cibles);
     }
 
+    /** Le pharmacien a confirmé la visite et affecté un infirmier : le patient (et le médecin du suivi) sont prévenus. */
+    @Transactional
+    public void traiterInfirmierAffecte(InfirmierAffecteEvent e, String messageId) {
+        if (e == null || blank(e.patientId())) {
+            return;
+        }
+        String cle = cleAvecFallback("INFIRMIER_AFFECTE", e.visiteId(), messageId,
+                e.patientId() + ":" + e.infirmierNom() + ":" + val(e.date()));
+        String soin = libelleSoin(e.typeSoin());
+        String quand = formaterDate(e.date());
+        String infirmier = nonBlankOr(e.infirmierNom(), "Un(e) infirmier(ère)");
+        String pharmacie = nomPharmacie(e.pharmacieId());
+        List<CreerNotificationCommand> cibles = new java.util.ArrayList<>();
+        cibles.add(new CreerNotificationCommand(
+                e.patientId(),
+                "PATIENT",
+                CategorieNotification.SOIN_DOMICILE,
+                "InfirmierAffecte",
+                "soin-domicile-service",
+                "Soin à domicile confirmé",
+                pharmacie + " a confirmé votre " + soin + " du " + quand + " : " + infirmier
+                        + (blank(e.infirmierTelephone()) ? "" : " (" + e.infirmierTelephone().trim() + ")")
+                        + " viendra" + (blank(e.adresse()) ? "." : " au " + e.adresse().trim() + "."),
+                PrioriteNotification.HAUTE,
+                "VISITE",
+                val(e.visiteId()),
+                null,
+                cle,
+                true
+        ));
+        if (!blank(e.medecinId())) {
+            cibles.add(new CreerNotificationCommand(
+                    e.medecinId(),
+                    "MEDECIN",
+                    CategorieNotification.SOIN_DOMICILE,
+                    "InfirmierAffecte",
+                    "soin-domicile-service",
+                    "Visite de suivi confirmée",
+                    pharmacie + " a affecté " + infirmier + " à la visite (" + soin + ") du " + quand
+                            + " pour " + nomPatient(e.patientId()) + ".",
+                    PrioriteNotification.NORMALE,
+                    "VISITE",
+                    val(e.visiteId()),
+                    null,
+                    cle,
+                    false
+            ));
+        }
+        enregistrerSiNouveau(cle, "InfirmierAffecte", cibles);
+    }
+
+    private String nomPatient(String patientId) {
+        try {
+            UtilisateurSummaryResponse p = userClient.trouverParId(patientId);
+            if (p != null) {
+                String nom = (nonBlankOr(p.prenom(), "") + " " + nonBlankOr(p.nom(), "")).trim();
+                if (!nom.isEmpty()) {
+                    return nom;
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Nom du patient {} introuvable : {}", patientId, ex.getMessage());
+        }
+        return "le patient " + patientId;
+    }
+
     private String nomPharmacie(String pharmacieId) {
         if (blank(pharmacieId)) {
             return "La pharmacie";

@@ -6,6 +6,7 @@ import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import tn.esprit.medivault.notification.event.AlerteMesureEvent;
+import tn.esprit.medivault.notification.event.InfirmierAffecteEvent;
 import tn.esprit.medivault.notification.event.PlanSuiviCreeEvent;
 import tn.esprit.medivault.notification.event.SoinRealiseEvent;
 
@@ -27,6 +28,13 @@ public class SoinDomicileNotificationListener {
             PlanSuiviCreeEvent event,
             @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         processor.traiterPlanSuiviCree(event, messageId);
+    }
+
+    @RabbitListener(queues = "${medivault.rabbitmq.queues.infirmier-affecte:notification.infirmier-affecte}")
+    public void onInfirmierAffecte(
+            InfirmierAffecteEvent event,
+            @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        processor.traiterInfirmierAffecte(event, messageId);
     }
 
     @RabbitListener(queues = "${medivault.rabbitmq.queues.mesure-alerte}")

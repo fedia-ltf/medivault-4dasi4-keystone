@@ -132,6 +132,11 @@ public class VisiteServiceImpl implements IVisiteService {
         Visite saved = repo.save(v);
         // L'infirmier est prévenu sur WhatsApp ; un échec d'envoi n'annule pas l'affectation
         saved.setWhatsappEnvoye(whatsApp.envoyer(saved));
+        // Le patient (et le médecin du suivi) reçoivent une notification dans leur espace
+        publisher.publierInfirmierAffecte(new InfirmierAffecteEvent(saved.getId(), saved.getPatientId(),
+                saved.getPlan() != null ? saved.getPlan().getMedecinId() : null, saved.getPharmacieId(),
+                saved.getTypeSoin() != null ? saved.getTypeSoin().name() : null, saved.getDate(), saved.getAdresse(),
+                saved.getInfirmierNom(), saved.getInfirmierTelephone()));
         return saved;
     }
 

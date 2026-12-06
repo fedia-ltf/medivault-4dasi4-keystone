@@ -159,6 +159,11 @@ class VisiteServiceImplTest {
         assertThat(acceptee.getInfirmierNom()).isEqualTo("Sonia Ben Ali");
         assertThat(acceptee.getPharmacienId()).isEqualTo(PHARMACIEN);
         verify(whatsApp).envoyer(acceptee);
+        // le patient est prévenu dans son espace
+        ArgumentCaptor<InfirmierAffecteEvent> affectation = ArgumentCaptor.forClass(InfirmierAffecteEvent.class);
+        verify(publisher).publierInfirmierAffecte(affectation.capture());
+        assertThat(affectation.getValue().patientId()).isEqualTo(PATIENT);
+        assertThat(affectation.getValue().infirmierNom()).isEqualTo("Sonia Ben Ali");
     }
 
     // ---------- Rapport (RG6, RG4, RG7) ----------

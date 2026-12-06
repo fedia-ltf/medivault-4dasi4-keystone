@@ -1,5 +1,6 @@
 package tn.esprit.medivault.soindomicile.messaging;
 
+import tn.esprit.medivault.soindomicile.dto.InfirmierAffecteEvent;
 import tn.esprit.medivault.soindomicile.dto.PlanSuiviCreeEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ public class SoinEventPublisher {
     @Value("${medivault.rabbitmq.routing-key.soin-realise}") private String cleSoin;
     @Value("${medivault.rabbitmq.routing-key.alerte-mesure}") private String cleAlerte;
     @Value("${medivault.rabbitmq.routing-key.plan-suivi-cree:plan.suivi.cree}") private String clePlan;
+    @Value("${medivault.rabbitmq.routing-key.infirmier-affecte:visite.infirmier.affecte}") private String cleAffectation;
 
     public void publierSoinRealise(SoinRealiseEvent e) {
         rabbitTemplate.convertAndSend(exchange, cleSoin, e);
@@ -34,6 +36,16 @@ public class SoinEventPublisher {
             log.info("PlanSuiviCree publié : {}", e);
         } catch (AmqpException ex) {
             log.warn("PlanSuiviCree non publié (RabbitMQ indisponible) pour le plan {} : {}", e.planId(), ex.getMessage());
+        }
+    }
+
+    /** L'affectation reste enregistrée même si RabbitMQ est arrêté : seule la notification est perdue. */
+    public void publierInfirmierAffecte(InfirmierAffecteEvent e) {
+        try {
+            rabbitTemplate.convertAndSend(exchange, cleAffectation, e);
+            log.info("InfirmierAffecte publié : {}", e);
+        } catch (AmqpException ex) {
+            log.warn("InfirmierAffecte non publié (RabbitMQ indisponible) pour la visite {} : {}", e.visiteId(), ex.getMessage());
         }
     }
 

@@ -36,7 +36,14 @@ public final class AuthDtos {
             @Pattern(regexp = "^\\+?[0-9 ]{8,15}$", message = "téléphone invalide") String telephone,
             @NotBlank(message = "le mot de passe est obligatoire")
             @Size(min = 8, max = 72, message = "8 caractères minimum")
-            @Pattern(regexp = MOT_DE_PASSE, message = MESSAGE_MOT_DE_PASSE) String motDePasse) {
+            @Pattern(regexp = MOT_DE_PASSE, message = MESSAGE_MOT_DE_PASSE) String motDePasse,
+            @Size(max = 200) String adresse,
+            @Size(max = 80) String ville) {
+
+        /** Sans adresse (anciens clients de l'API). */
+        public InscriptionRequest(String nom, String prenom, String email, String telephone, String motDePasse) {
+            this(nom, prenom, email, telephone, motDePasse, null, null);
+        }
     }
 
     /** « canal » est facultatif : EMAIL (par défaut) ou WHATSAPP (le lien est envoyé au téléphone du compte). */

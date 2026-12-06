@@ -1,5 +1,6 @@
 package tn.esprit.medivault.notification;
 
+import tn.esprit.medivault.notification.dto.UtilisateurSummaryResponse;
 import com.rabbitmq.client.Channel;
 import org.aopalliance.aop.Advice;
 import org.junit.jupiter.api.BeforeEach;
@@ -373,5 +374,27 @@ class NotificationIntegrationTest {
 
         assertThat(evenementConsommeRepository.existsById("RENDEZVOUS_CONFIRME:91")).isTrue();
         assertThat(notificationRepository.findPourDestinataire("patient-fallback", false, false, null)).hasSize(1);
+    }
+
+    @Test
+    void planSuiviCreePrevientLePatientEtLaPharmacie() {
+        when(userClient.trouverParId("pharmacie-centrale")).thenReturn(new UtilisateurSummaryResponse(
+                "pharmacie-centrale", "Mansour", "Sami", "pharmacie.centrale@medivault.tn", "PHARMACIEN", true,
+                "Pharmacie Centrale"));
+
+        soinListener.onPlanSuiviCree(new PlanSuiviCreeEvent(7L, "patient-plan", "medecin-karim", "pharmacie-centrale",
+                "GLYCEMIE", "HEBDOMADAIRE", LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 28),
+                LocalTime.of(10, 0), "8 rue Ibn Khaldoun, Ariana", 4), "plan-1");
+
+        var patient = notificationService.listerPourDestinataire("patient-plan", false, false, null);
+        assertThat(patient).hasSize(1);
+        assertThat(patient.get(0).categorie()).isEqualTo(CategorieNotification.SOIN_DOMICILE);
+        assertThat(patient.get(0).titre()).isEqualTo("Nouveau suivi à domicile prescrit");
+        assertThat(patient.get(0).message()).contains("glycémie", "chaque semaine à 10:00", "Pharmacie Centrale",
+                "8 rue Ibn Khaldoun");
+
+        var pharmacie = notificationService.listerPourDestinataire("pharmacie-centrale", false, false, null);
+        assertThat(pharmacie).hasSize(1);
+        assertThat(pharmacie.get(0).priorite()).isEqualTo(PrioriteNotification.HAUTE);
     }
 }

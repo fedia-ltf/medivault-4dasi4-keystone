@@ -107,6 +107,7 @@ medivault:
       quota-bientot-epuise: notification.quota-bientot-epuise
       soin-realise: notification.soin-realise
       mesure-alerte: notification.mesure-alerte
+      plan-suivi-cree: notification.plan-suivi-cree
       rendezvous-confirme: notification.rendezvous-confirme
       rendezvous-annule: notification.rendezvous-annule
       waitlist-joined: notification.waitlist-joined
@@ -129,6 +130,7 @@ medivault:
       quota-bientot-epuise: quota.bientot.epuise
       soin-realise: soin.realise
       mesure-alerte: mesure.alerte
+      plan-suivi-cree: plan.suivi.cree
       rendezvous-confirme: rendezvous.confirme
       rendezvous-annule: rendezvous.annule
       waitlist-joined: waitlist.joined

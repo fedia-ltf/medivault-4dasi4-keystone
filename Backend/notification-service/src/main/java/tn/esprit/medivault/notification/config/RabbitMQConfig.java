@@ -80,6 +80,11 @@ public class RabbitMQConfig {
     @Value("${medivault.rabbitmq.routing-keys.mesure-alerte}")
     private String rkMesureAlerte;
 
+    @Value("${medivault.rabbitmq.queues.plan-suivi-cree:notification.plan-suivi-cree}")
+    private String qPlanSuiviCree;
+    @Value("${medivault.rabbitmq.routing-keys.plan-suivi-cree:plan.suivi.cree}")
+    private String rkPlanSuiviCree;
+
     @Value("${medivault.rabbitmq.queues.rendezvous-confirme}")
     private String qRdvConfirme;
     @Value("${medivault.rabbitmq.routing-keys.rendezvous-confirme}")
@@ -171,6 +176,7 @@ public class RabbitMQConfig {
                 Map.entry(qQuotaEpuise, rkQuotaEpuise),
                 Map.entry(qSoinRealise, rkSoinRealise),
                 Map.entry(qMesureAlerte, rkMesureAlerte),
+                Map.entry(qPlanSuiviCree, rkPlanSuiviCree),
                 Map.entry(qRdvConfirme, rkRdvConfirme),
                 Map.entry(qRdvAnnule, rkRdvAnnule),
                 Map.entry(qWaitlistJoined, rkWaitlistJoined),

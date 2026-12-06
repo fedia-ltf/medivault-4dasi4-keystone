@@ -1,7 +1,9 @@
 package tn.esprit.medivault.soindomicile.messaging;
 
+import tn.esprit.medivault.soindomicile.dto.PlanSuiviCreeEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -18,10 +20,21 @@ public class SoinEventPublisher {
     @Value("${medivault.rabbitmq.exchange}") private String exchange;
     @Value("${medivault.rabbitmq.routing-key.soin-realise}") private String cleSoin;
     @Value("${medivault.rabbitmq.routing-key.alerte-mesure}") private String cleAlerte;
+    @Value("${medivault.rabbitmq.routing-key.plan-suivi-cree:plan.suivi.cree}") private String clePlan;
 
     public void publierSoinRealise(SoinRealiseEvent e) {
         rabbitTemplate.convertAndSend(exchange, cleSoin, e);
         log.info("SoinRealise publié : {}", e);
+    }
+
+    /** La prescription reste enregistrée même si RabbitMQ est arrêté : seule la notification est perdue. */
+    public void publierPlanSuiviCree(PlanSuiviCreeEvent e) {
+        try {
+            rabbitTemplate.convertAndSend(exchange, clePlan, e);
+            log.info("PlanSuiviCree publié : {}", e);
+        } catch (AmqpException ex) {
+            log.warn("PlanSuiviCree non publié (RabbitMQ indisponible) pour le plan {} : {}", e.planId(), ex.getMessage());
+        }
     }
 
     public void publierAlerteMesure(AlerteMesureEvent e) {

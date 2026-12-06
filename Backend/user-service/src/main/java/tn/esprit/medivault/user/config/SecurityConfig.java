@@ -61,6 +61,7 @@ public class SecurityConfig {
                         // le médecin dépose sa signature
                         .requestMatchers(HttpMethod.PUT, "/api/professionnels/*/signature").hasAnyRole("MEDECIN", "ADMIN")
                         // créer des comptes, lister les comptes, activer/désactiver : administrateur seulement
+                        .requestMatchers(HttpMethod.PATCH, "/api/utilisateurs/*/adresse").hasAnyRole("PATIENT", "ADMIN")
                         .requestMatchers("/api/utilisateurs", "/api/utilisateurs/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o

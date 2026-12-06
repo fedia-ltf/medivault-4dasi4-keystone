@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * Création d'un compte. Les champs professionnels sont obligatoires selon le rôle
- * (contrôlés dans le service) et ignorés pour un PATIENT ou un ADMIN.
+ * (contrôlés dans le service). Pour un PATIENT, adresse et ville (facultatives) sont celles du domicile.
  */
 public record UtilisateurRequest(
         @NotBlank(message = "le nom est obligatoire") @Size(max = 60) String nom,

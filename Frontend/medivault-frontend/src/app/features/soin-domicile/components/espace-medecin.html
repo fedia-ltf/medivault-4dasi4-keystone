@@ -8,7 +8,10 @@
     <p class="mt-1 text-sm text-ink-400">Les visites sont générées et envoyées à la pharmacie choisie.</p>
     <div class="mt-4 grid gap-3">
       <label class="text-sm text-ink-500">Patient (e-mail)
-        <input class="field mt-1" type="email" name="patientId" [(ngModel)]="plan.patientId" required placeholder="ahmed.trabelsi@medivault.tn">
+        <select class="field mt-1" name="patientId" [(ngModel)]="plan.patientId" (ngModelChange)="choisirPatient($event)" required>
+          <option value="" disabled>{{ patients().length ? 'Choisir un patient…' : 'Aucun patient trouvé (user-service)' }}</option>
+          @for (p of patients(); track p.id) { <option [value]="p.id">{{ p.email }} — {{ nomPatient(p) }}</option> }
+        </select>
       </label>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="text-sm text-ink-500">Type de soin
@@ -32,13 +35,26 @@
         </label>
         <label class="text-sm text-ink-500">Pharmacie
           <select class="field mt-1" name="pharmacieId" [(ngModel)]="plan.pharmacieId">
-            @for (p of pharmacies; track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
+            @for (p of pharmacies(); track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
           </select>
         </label>
       </div>
-      <label class="text-sm text-ink-500">Adresse du patient
-        <input class="field mt-1" name="adresse" [(ngModel)]="plan.adresse" required>
-      </label>
+      <div class="text-sm text-ink-500">
+        <label for="adressePatient">Adresse du patient</label>
+        <input id="adressePatient" class="field mt-1 cursor-default bg-ink-50 text-ink-700" name="adresse" [(ngModel)]="plan.adresse"
+               readonly required [placeholder]="plan.patientId ? 'Recherche de l’adresse…' : 'Remplie avec le patient choisi'">
+        @switch (origineAdresse()) {
+          @case ('profil') { <p class="mt-1 flex items-center gap-1 text-xs text-emerald-700"><mv-icon name="check" [size]="13" /> Adresse du domicile enregistrée par le patient.</p> }
+          @case ('visite') { <p class="mt-1 flex items-center gap-1 text-xs text-emerald-700"><mv-icon name="check" [size]="13" /> Adresse de sa dernière demande de soin à domicile.</p> }
+          @case ('recherche') { <p class="mt-1 text-xs text-ink-400">Recherche de l'adresse du patient…</p> }
+          @case ('aucune') {
+            <p class="mt-1 flex items-start gap-1 text-xs text-amber-700">
+              <mv-icon name="alert" [size]="13" class="mt-0.5 shrink-0" />
+              Ce patient n'a pas encore d'adresse : elle est enregistrée dès qu'il fait une demande dans son espace Soin à domicile.
+            </p>
+          }
+        }
+      </div>
       <p class="mt-1 text-sm font-semibold text-ink-700">M'alerter si…</p>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="text-sm text-ink-500">Tension supérieure à
@@ -93,7 +109,7 @@
         <li class="rounded-2xl border border-ink-100 p-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="font-semibold text-ink-900">{{ p.patientId }}</p>
+              <p class="font-semibold text-ink-900">{{ libellePatient(p.patientId) }}</p>
               <p class="text-sm text-ink-500">{{ libelleSoin(p.typeSoin) }} · {{ libelleFrequence(p.frequence) }} à {{ p.heureVisite.slice(0, 5) }}</p>
               <p class="text-sm text-ink-400">Du {{ p.dateDebut | date: 'dd/MM/yyyy' }} au {{ p.dateFin | date: 'dd/MM/yyyy' }} · {{ nomPharmacie(p.pharmacieId) }}</p>
               @if (p.seuilAlerte) { <p class="text-xs text-ink-400">Alerte : {{ p.seuilAlerte }}</p> }

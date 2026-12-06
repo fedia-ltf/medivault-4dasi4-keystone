@@ -15,4 +15,7 @@ public interface IUtilisateurService {
     List<UtilisateurResponse> lister(Role role);
 
     UtilisateurResponse changerStatut(String id, boolean actif);
+
+    /** Adresse du domicile (patient) : remplie à l'inscription ou par la localisation de l'espace soin à domicile. */
+    UtilisateurResponse changerAdresse(String id, String adresse, String ville);
 }

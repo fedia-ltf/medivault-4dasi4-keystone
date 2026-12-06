@@ -159,13 +159,24 @@ export const FREQUENCES: { valeur: Frequence; libelle: string }[] = [
   { valeur: 'MENSUELLE', libelle: 'Chaque mois' }
 ];
 
-// Pharmacies de démonstration (le pharmacien connecté travaille à la première)
-export const PHARMACIES: { id: string; nom: string }[] = [
+export interface Pharmacie { id: string; nom: string; adresse?: string }
+
+// Pharmacies proposées : celles de démonstration, remplacées par les vraies pharmacies de user-service
+// dès qu'AnnuaireSoinService les a chargées (GET /api/professionnels?type=PHARMACIEN).
+export const PHARMACIES: Pharmacie[] = [
   { id: 'ph-ennasr', nom: 'Pharmacie Ennasr' },
   { id: 'ph-centrale', nom: 'Pharmacie Centrale' },
   { id: 'ph-lac', nom: 'Pharmacie du Lac' }
 ];
+const NOMS_DEMO = new Map(PHARMACIES.map(p => [p.id, p.nom]));
+
+// Pharmacie de démonstration utilisée quand la personne connectée n'est pas un compte pharmacie
 export const PHARMACIE_DU_PHARMACIEN = 'ph-ennasr';
+
+/** Le pharmacien connecté travaille dans sa propre pharmacie (son compte user-service). */
+export function pharmacieDe(utilisateur: { role?: string | null; id?: string } | null | undefined): string {
+  return utilisateur?.role === 'PHARMACIEN' && utilisateur.id ? utilisateur.id : PHARMACIE_DU_PHARMACIEN;
+}
 
 // Libellé et couleur de chaque statut
 export const STATUTS: Record<StatutVisite, { libelle: string; ton: string }> = {
@@ -180,7 +191,7 @@ export function libelleSoin(t: TypeSoin): string {
 }
 
 export function nomPharmacie(id: string): string {
-  return PHARMACIES.find(p => p.id === id)?.nom ?? id;
+  return PHARMACIES.find(p => p.id === id)?.nom ?? NOMS_DEMO.get(id) ?? id;
 }
 
 export function ordonnanceObligatoire(t: TypeSoin): boolean {

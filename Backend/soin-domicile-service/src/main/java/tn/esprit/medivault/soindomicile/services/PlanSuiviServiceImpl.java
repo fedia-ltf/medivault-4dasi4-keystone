@@ -1,5 +1,6 @@
 package tn.esprit.medivault.soindomicile.services;
 
+import tn.esprit.medivault.soindomicile.messaging.SoinEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ public class PlanSuiviServiceImpl implements IPlanSuiviService {
 
     private final PlanSuiviRepository planRepo;
     private final VisiteRepository visiteRepo;
+    private final SoinEventPublisher publisher;
 
     @Override
     @Transactional
@@ -31,7 +33,11 @@ public class PlanSuiviServiceImpl implements IPlanSuiviService {
                 .seuilAlerte(r.seuilAlerte())
                 .pharmacieId(r.pharmacieId()).adresse(r.adresse()).heureVisite(r.heureVisite())
                 .build());
-        visiteRepo.saveAll(plan.genererVisites(LocalDateTime.now()));      // RG1
+        List<Visite> visites = plan.genererVisites(LocalDateTime.now());   // RG1
+        visiteRepo.saveAll(visites);
+        publisher.publierPlanSuiviCree(new PlanSuiviCreeEvent(plan.getId(), plan.getPatientId(), plan.getMedecinId(),
+                plan.getPharmacieId(), plan.getTypeSoin().name(), plan.getFrequence().name(), plan.getDateDebut(),
+                plan.getDateFin(), plan.getHeureVisite(), plan.getAdresse(), visites.size()));
         return plan;
     }
 

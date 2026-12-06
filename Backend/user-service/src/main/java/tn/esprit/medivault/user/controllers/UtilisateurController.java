@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import tn.esprit.medivault.user.dto.AdresseRequest;
 import tn.esprit.medivault.user.dto.StatutRequest;
 import tn.esprit.medivault.user.dto.UtilisateurRequest;
 import tn.esprit.medivault.user.dto.UtilisateurResponse;
@@ -81,5 +82,14 @@ public class UtilisateurController {
     @ApiResponse(responseCode = "503", description = "Keycloak indisponible")
     public UtilisateurResponse changerStatut(@PathVariable String id, @Valid @RequestBody StatutRequest request) {
         return utilisateurService.changerStatut(id, request.actif());
+    }
+
+    @PatchMapping("/{id}/adresse")
+    @Operation(summary = "Enregistrer l'adresse du domicile d'un patient (reprise par le médecin pour le soin à domicile)")
+    @ApiResponse(responseCode = "200", description = "Adresse enregistrée")
+    @ApiResponse(responseCode = "400", description = "Adresse vide ou trop longue")
+    @ApiResponse(responseCode = "404", description = "Utilisateur introuvable")
+    public UtilisateurResponse changerAdresse(@PathVariable String id, @Valid @RequestBody AdresseRequest request) {
+        return utilisateurService.changerAdresse(id, request.adresse(), request.ville());
     }
 }

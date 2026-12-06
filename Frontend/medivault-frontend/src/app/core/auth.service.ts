@@ -29,7 +29,7 @@ interface SessionApi { accessToken: string; refreshToken: string; expiresIn: num
 /** Les jetons gardés dans le navigateur */
 interface Session { accessToken: string; refreshToken: string; expireA: number }
 
-export interface Inscription { nom: string; prenom: string; email: string; telephone?: string; motDePasse: string }
+export interface Inscription { nom: string; prenom: string; email: string; telephone?: string; adresse?: string; motDePasse: string }
 
 const CLE = 'mv.utilisateur';
 const CLE_SESSION = 'mv.session';

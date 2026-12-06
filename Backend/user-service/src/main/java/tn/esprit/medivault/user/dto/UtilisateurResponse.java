@@ -43,6 +43,6 @@ public record UtilisateurResponse(
                     p.getAdresse(), p.getVille(), p.getJoursTravail(), p.getHeureDebut(), p.getHeureFin(), signature);
         }
         return new UtilisateurResponse(u.getId(), u.getNom(), u.getPrenom(), u.getEmail(), u.getTelephone(),
-                u.getRole(), u.isActif(), null, null, null, null, null, null, null, null, null);
+                u.getRole(), u.isActif(), null, null, null, u.getAdresse(), u.getVille(), null, null, null, null);
     }
 }

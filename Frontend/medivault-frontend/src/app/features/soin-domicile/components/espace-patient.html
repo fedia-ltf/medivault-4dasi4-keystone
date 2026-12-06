@@ -14,7 +14,7 @@
       </label>
       <label class="text-sm text-ink-500">Pharmacie
         <select class="field mt-1" name="pharmacieId" [(ngModel)]="demande.pharmacieId">
-          @for (p of pharmacies; track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
+          @for (p of pharmacies(); track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
         </select>
       </label>
       @if (ordonnanceObligatoire()) {
@@ -49,6 +49,10 @@
           @case ('') {}
           @default { <p class="mt-1 text-xs text-amber-700">{{ etatPosition() }}</p> }
         }
+        <p class="mt-1 text-xs text-ink-400">
+          @if (adresseDomicile()) { Domicile enregistré : {{ adresseDomicile() }}. }
+          Cette adresse devient celle de votre domicile : votre médecin la reprend pour vos suivis à domicile.
+        </p>
       </div>
     </div>
     <button class="btn btn-primary mt-5 px-5 py-3 text-sm" type="submit" [disabled]="f.invalid">

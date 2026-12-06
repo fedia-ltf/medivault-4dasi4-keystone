@@ -6,10 +6,11 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Icon } from '../../../shared/icon';
 import { AuthService } from '../../../core/auth.service';
+import { AnnuaireSoinService } from '../services/annuaire.service';
 import { SoinService, messageErreur } from '../services/soin.service';
 import { InfirmierService } from '../services/infirmier.service';
 import {
-  Infirmier, InfirmierRequest, PHARMACIE_DU_PHARMACIEN, lienCarte, RapportRequest, RechercheVisites, STATUTS, TYPES_SOIN,
+  Infirmier, InfirmierRequest, pharmacieDe, lienCarte, RapportRequest, RechercheVisites, STATUTS, TYPES_SOIN,
   Visite, libelleSoin, nomPharmacie
 } from '../models/visite.model';
 
@@ -26,13 +27,20 @@ export class EspacePharmacien implements OnInit {
   private soin = inject(SoinService);
   private auth = inject(AuthService);
   private infirmierApi = inject(InfirmierService);
+  private annuaire = inject(AnnuaireSoinService);
   private destroyRef = inject(DestroyRef);
+
+  /** Pharmacie du compte connecté (pharmacie de démonstration pour un autre rôle). */
+  private readonly pharmacieId = pharmacieDe(this.auth.utilisateur());
 
   protected readonly statuts = STATUTS;
   protected readonly infirmiers = signal<Infirmier[]>([]);
   protected readonly libelleSoin = libelleSoin;
   protected readonly lienCarte = lienCarte;
-  protected readonly pharmacie = nomPharmacie(PHARMACIE_DU_PHARMACIEN);
+  protected readonly pharmacie = computed(() => {
+    this.annuaire.pharmacies();                     // recalculé quand les vraies pharmacies sont chargées
+    return nomPharmacie(this.pharmacieId);
+  });
 
   protected readonly visites = signal<Visite[]>([]);
   protected readonly onglet = signal<Onglet>('attente');
@@ -74,6 +82,7 @@ export class EspacePharmacien implements OnInit {
   private get pharmacienId(): string { return this.auth.utilisateur()?.id ?? this.auth.utilisateur()?.email ?? ''; }
 
   ngOnInit(): void {
+    this.annuaire.chargerPharmacies();
     // On attend 300 ms après la dernière frappe, et seule la dernière recherche compte (switchMap)
     this.rechercheVisites$.pipe(
       debounceTime(300),
@@ -83,7 +92,7 @@ export class EspacePharmacien implements OnInit {
 
     this.rechercheInfirmiers$.pipe(
       debounceTime(300),
-      switchMap(q => this.infirmierApi.rechercher(PHARMACIE_DU_PHARMACIEN, q)
+      switchMap(q => this.infirmierApi.rechercher(this.pharmacieId, q)
         .pipe(catchError(e => { this.afficherErreur(e); return EMPTY; }))),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(l => this.infirmiersTrouves.set(l));
@@ -92,7 +101,7 @@ export class EspacePharmacien implements OnInit {
   }
 
   protected charger(): void {
-    this.soin.lister({ pharmacieId: PHARMACIE_DU_PHARMACIEN }).subscribe({
+    this.soin.lister({ pharmacieId: this.pharmacieId }).subscribe({
       next: v => this.visites.set(v),
       error: e => this.afficherErreur(e)
     });
@@ -105,7 +114,7 @@ export class EspacePharmacien implements OnInit {
   protected rechercher(): void {
     const { q, typeSoin, du, au } = this.filtre;
     if (!q?.trim() && !typeSoin && !du && !au) { this.resultats.set(null); return; }
-    this.rechercheVisites$.next({ ...this.filtre, pharmacieId: PHARMACIE_DU_PHARMACIEN });
+    this.rechercheVisites$.next({ ...this.filtre, pharmacieId: this.pharmacieId });
   }
 
   protected effacerRecherche(): void {
@@ -128,7 +137,7 @@ export class EspacePharmacien implements OnInit {
 
   // ---------- Mes infirmiers : ajouter, modifier, supprimer ----------
   private chargerInfirmiers(): void {
-    this.infirmierApi.lister(PHARMACIE_DU_PHARMACIEN).subscribe({
+    this.infirmierApi.lister(this.pharmacieId).subscribe({
       next: l => this.infirmiers.set(l),
       error: e => this.afficherErreur(e)
     });
@@ -176,7 +185,7 @@ export class EspacePharmacien implements OnInit {
   }
 
   private ficheVide(): InfirmierRequest {
-    return { prenom: '', nom: '', telephone: '', heureDebut: '08:00', heureFin: '16:00', pharmacieId: PHARMACIE_DU_PHARMACIEN };
+    return { prenom: '', nom: '', telephone: '', heureDebut: '08:00', heureFin: '16:00', pharmacieId: this.pharmacieId };
   }
 
   // 1. Confirmer la demande et affecter un infirmier

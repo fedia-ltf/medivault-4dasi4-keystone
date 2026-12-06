@@ -9,6 +9,11 @@ public record UtilisateurSummaryResponse(
         String prenom,
         String email,
         String role,
-        boolean actif
+        boolean actif,
+        String nomEtablissement
 ) {
+
+    public UtilisateurSummaryResponse(String id, String nom, String prenom, String email, String role, boolean actif) {
+        this(id, nom, prenom, email, role, actif, null);
+    }
 }

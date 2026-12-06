@@ -113,7 +113,7 @@ public class AuthServiceImpl implements IAuthService {
     public UtilisateurResponse inscription(InscriptionRequest r) {
         // Un visiteur ne peut s'inscrire que comme PATIENT : le rôle est imposé ici, jamais lu dans la requête.
         UtilisateurRequest demande = new UtilisateurRequest(r.nom(), r.prenom(), r.email(), r.telephone(), r.motDePasse(),
-                Role.PATIENT, null, null, null, null, null, null, null);
+                Role.PATIENT, null, null, r.adresse(), r.ville(), null, null, null);
         return utilisateurService.creer(demande);
     }
 

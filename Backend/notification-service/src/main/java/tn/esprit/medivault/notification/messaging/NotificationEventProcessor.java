@@ -4,7 +4,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.medivault.notification.client.UserClient;
 import tn.esprit.medivault.notification.dto.CreerNotificationCommand;
+import tn.esprit.medivault.notification.dto.UtilisateurSummaryResponse;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.event.*;
@@ -26,9 +28,12 @@ import java.util.UUID;
 public class NotificationEventProcessor {
 
     private static final DateTimeFormatter FORMAT_DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy à HH:mm");
+    private static final DateTimeFormatter FORMAT_JOUR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FORMAT_HEURE = DateTimeFormatter.ofPattern("HH:mm");
 
     private final IdempotenceService idempotenceService;
     private final INotificationService notificationService;
+    private final UserClient userClient;
 
     @Transactional
     public void traiterUtilisateurCree(UtilisateurCreeEvent e, String messageId) {
@@ -299,6 +304,104 @@ public class NotificationEventProcessor {
                         false
                 )
         ));
+    }
+
+    /** Un médecin a prescrit un suivi à domicile : le patient et la pharmacie choisie sont prévenus. */
+    @Transactional
+    public void traiterPlanSuiviCree(PlanSuiviCreeEvent e, String messageId) {
+        if (e == null || blank(e.patientId())) {
+            return;
+        }
+        String cle = cleAvecFallback("PLAN_SUIVI_CREE", e.planId(), messageId,
+                e.patientId() + ":" + e.typeSoin() + ":" + e.dateDebut());
+        String soin = libelleSoin(e.typeSoin());
+        String rythme = libelleFrequence(e.frequence())
+                + (e.heureVisite() != null ? " à " + e.heureVisite().format(FORMAT_HEURE) : "");
+        String periode = "du " + formaterJour(e.dateDebut()) + " au " + formaterJour(e.dateFin());
+        String pharmacie = nomPharmacie(e.pharmacieId());
+        List<CreerNotificationCommand> cibles = new java.util.ArrayList<>();
+        cibles.add(new CreerNotificationCommand(
+                e.patientId(),
+                "PATIENT",
+                CategorieNotification.SOIN_DOMICILE,
+                "PlanSuiviCree",
+                "soin-domicile-service",
+                "Nouveau suivi à domicile prescrit",
+                "Votre médecin vous a prescrit un suivi à domicile : " + soin + ", " + rythme + ", " + periode
+                        + " (" + e.nombreVisites() + " visite" + (e.nombreVisites() > 1 ? "s" : "") + "). "
+                        + pharmacie + " confirmera chaque visite et vous enverra un(e) infirmier(ère)"
+                        + (blank(e.adresse()) ? "." : " au " + e.adresse() + "."),
+                PrioriteNotification.NORMALE,
+                "PLAN_SUIVI",
+                val(e.planId()),
+                null,
+                cle,
+                true
+        ));
+        if (!blank(e.pharmacieId())) {
+            cibles.add(new CreerNotificationCommand(
+                    e.pharmacieId(),
+                    "PHARMACIEN",
+                    CategorieNotification.SOIN_DOMICILE,
+                    "PlanSuiviCree",
+                    "soin-domicile-service",
+                    "Nouvelles visites à domicile à confirmer",
+                    e.nombreVisites() + " visite" + (e.nombreVisites() > 1 ? "s" : "") + " (" + soin + ", " + rythme
+                            + ", " + periode + ") attendent votre confirmation"
+                            + (blank(e.adresse()) ? "." : " — " + e.adresse() + "."),
+                    PrioriteNotification.HAUTE,
+                    "PLAN_SUIVI",
+                    val(e.planId()),
+                    null,
+                    cle,
+                    false
+            ));
+        }
+        enregistrerSiNouveau(cle, "PlanSuiviCree", cibles);
+    }
+
+    private String nomPharmacie(String pharmacieId) {
+        if (blank(pharmacieId)) {
+            return "La pharmacie";
+        }
+        try {
+            UtilisateurSummaryResponse p = userClient.trouverParId(pharmacieId);
+            if (p != null && !blank(p.nomEtablissement())) {
+                return p.nomEtablissement();
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Nom de la pharmacie {} introuvable : {}", pharmacieId, ex.getMessage());
+        }
+        return "La pharmacie";
+    }
+
+    private static String libelleSoin(String typeSoin) {
+        if (typeSoin == null) {
+            return "soin à domicile";
+        }
+        return switch (typeSoin) {
+            case "INJECTION" -> "injection";
+            case "MESURE_TENSION" -> "mesure de tension";
+            case "GLYCEMIE" -> "glycémie";
+            case "PRISE_DE_SANG" -> "prise de sang";
+            default -> typeSoin.toLowerCase().replace('_', ' ');
+        };
+    }
+
+    private static String libelleFrequence(String frequence) {
+        if (frequence == null) {
+            return "selon le planning";
+        }
+        return switch (frequence) {
+            case "QUOTIDIENNE" -> "chaque jour";
+            case "HEBDOMADAIRE" -> "chaque semaine";
+            case "MENSUELLE" -> "chaque mois";
+            default -> frequence.toLowerCase();
+        };
+    }
+
+    private String formaterJour(java.time.LocalDate jour) {
+        return jour != null ? jour.format(FORMAT_JOUR) : "-";
     }
 
     @Transactional

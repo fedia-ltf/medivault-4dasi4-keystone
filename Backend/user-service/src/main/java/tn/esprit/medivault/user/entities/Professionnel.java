@@ -29,10 +29,6 @@ public class Professionnel extends Utilisateur {
 
     private String numeroAgrement;
 
-    private String adresse;
-
-    private String ville;
-
     /** Horaires utilisés par rendezvous-service pour générer les créneaux. */
     private List<DayOfWeek> joursTravail;
 

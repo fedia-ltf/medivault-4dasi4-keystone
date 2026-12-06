@@ -142,6 +142,7 @@ Tant que `notification-service` n'existe pas, les événements marqués « prév
 **Données locales alimentées par les événements :**
 - `dossier-service` crée l'accès d'un professionnel au dossier à la réception de `RendezVousConfirme` et le retire avec `RendezVousAnnule` ; ordonnances, résultats et soins y sont référencés par des liens.
 - `analyse-service` renseigne `laboratoireId` à la réception de `RendezVousConfirme` (rendez-vous au laboratoire) : seul ce laboratoire peut saisir le résultat.
+- `ordonnance-service` envoie au patient, à la création d'une ordonnance validée, son PDF par e-mail (SMTP ; en local, boîte de test Mailpit sur http://localhost:8025). L'adresse est lue dans `user-service` ; un e-mail en échec n'empêche pas la création.
 - `ordonnance-service` augmente `quantiteDelivree` de la ligne à chaque `VenteSensibleEnregistree`, puis passe l'ordonnance en `PARTIELLEMENT_DELIVREE` ou `DELIVREE`.
 
 ### En cas de panne
@@ -149,6 +150,7 @@ Tant que `notification-service` n'existe pas, les événements marqués « prév
 | Appel synchrone | Si le service appelé est indisponible |
 |---|---|
 | ordonnance → dossier | Ordonnance enregistrée « EN_ATTENTE_VERIFICATION », non délivrable |
+| ordonnance → user | Ordonnance créée ; PDF non envoyé par e-mail (nom et adresse du patient inconnus) |
 | medicament → ordonnance / user | Vente refusée (service indisponible) ; ordonnance ou compte inconnu : refus |
 | soin-domicile → ordonnance / medicament | Visite non acceptée (503) ; ordonnance introuvable : 422 |
 | analyse → user | Saisie du résultat refusée (503) ; compte inconnu, non LABORANTIN ou désactivé : 403 |
@@ -184,6 +186,7 @@ Tous les endpoints passent par l'API Gateway (port 9000), protégés par JWT (Ke
 | ordonnance | POST | `/api/ordonnances` | Rédiger (contrôle des allergies) | 201, 400, 409 |
 | ordonnance | GET | `/api/ordonnances/{id}` · `/code/{code}` · `/patient/{patientId}` | Consulter | 200, 404 |
 | ordonnance | PATCH | `/api/ordonnances/{id}/statut?statut=` | Statut modifié par le pharmacien | 200, 404, 409 |
+| ordonnance | GET | `/api/ordonnances/{id}/pdf` | PDF de l'ordonnance (le même que celui envoyé au patient par e-mail à la création) | 200, 404 |
 | medicament | GET / POST | `/api/medicaments-sensibles` | Catalogue des médicaments sensibles | 200, 201, 400 |
 | medicament | GET / POST | `/api/attributions` | Quotas mensuels par pharmacie | 200, 201, 400, 409 |
 | medicament | POST | `/api/ventes` | Vente sur ordonnance (contrôle ordonnance, pharmacie et quota) | 201, 400, 409, 503 |

@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import tn.esprit.medivault.ordonnance.clients.DossierClient;
 import tn.esprit.medivault.ordonnance.entity.Ordonnance;
 import tn.esprit.medivault.ordonnance.entity.StatutOrdonnance;
@@ -30,6 +31,7 @@ class OrdonnanceStatutEvenementTest {
     @Mock private OrdonnanceRepository repository;
     @Mock private DossierClient dossierClient;
     @Mock private RabbitTemplate rabbitTemplate;
+    @Mock private ApplicationEventPublisher evenements;
     @InjectMocks private OrdonnanceService service;
 
     private Ordonnance ordonnance() {

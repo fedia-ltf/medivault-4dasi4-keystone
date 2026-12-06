@@ -11,6 +11,8 @@ import tn.esprit.medivault.ordonnance.dto.*;
 import tn.esprit.medivault.ordonnance.entity.*;
 import tn.esprit.medivault.ordonnance.exceptions.*;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeEvent;
+import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeMail;
+import org.springframework.context.ApplicationEventPublisher;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceStatutModifieEvent;
 import tn.esprit.medivault.ordonnance.messaging.RabbitConfig;
 import tn.esprit.medivault.ordonnance.messaging.VenteSensibleEnregistreeEvent;
@@ -32,11 +34,14 @@ public class OrdonnanceService {
     private final OrdonnanceRepository repository;
     private final DossierClient dossierClient;
     private final RabbitTemplate rabbitTemplate;
+    private final ApplicationEventPublisher evenements;
 
-    public OrdonnanceService(OrdonnanceRepository repository, DossierClient dossierClient, RabbitTemplate rabbitTemplate) {
+    public OrdonnanceService(OrdonnanceRepository repository, DossierClient dossierClient, RabbitTemplate rabbitTemplate,
+                             ApplicationEventPublisher evenements) {
         this.repository = repository;
         this.dossierClient = dossierClient;
         this.rabbitTemplate = rabbitTemplate;
+        this.evenements = evenements;
     }
 
     @Transactional
@@ -70,7 +75,10 @@ public class OrdonnanceService {
                     saved.getCode(), e);
         }
 
-        return toDto(saved);
+        OrdonnanceResponseDTO dto = toDto(saved);
+        // Le PDF de l'ordonnance part au patient par e-mail, après le commit et en arrière-plan (OrdonnanceMailService)
+        evenements.publishEvent(new OrdonnanceCreeeMail(dto));
+        return dto;
     }
 
     public OrdonnanceResponseDTO findById(Long ordonnanceId) {

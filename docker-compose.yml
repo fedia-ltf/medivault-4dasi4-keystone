@@ -186,6 +186,8 @@ services:
     environment:
       <<: *environnement
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ordonnance_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+      MAIL_HOST: mailpit      # PDF des ordonnances envoyé aux patients (boîte de test : http://localhost:8025)
+      MAIL_PORT: "1025"
 
   medicament-service:
     <<: *microservice

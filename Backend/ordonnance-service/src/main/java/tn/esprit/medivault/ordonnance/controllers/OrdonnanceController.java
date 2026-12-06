@@ -1,5 +1,11 @@
 package tn.esprit.medivault.ordonnance.controllers;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import tn.esprit.medivault.ordonnance.clients.UserClient;
+import tn.esprit.medivault.ordonnance.dto.UtilisateurDTO;
+import tn.esprit.medivault.ordonnance.services.OrdonnancePdfService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.medivault.ordonnance.dto.OrdonnanceRequestDTO;
@@ -13,9 +19,29 @@ import java.util.List;
 @RequestMapping("/api/ordonnances")
 public class OrdonnanceController {
     private final OrdonnanceService service;
+    private final OrdonnancePdfService pdfService;
+    private final UserClient userClient;
 
-    public OrdonnanceController(OrdonnanceService service) {
+    public OrdonnanceController(OrdonnanceService service, OrdonnancePdfService pdfService, UserClient userClient) {
         this.service = service;
+        this.pdfService = pdfService;
+        this.userClient = userClient;
+    }
+
+    /** PDF de l'ordonnance (le même que celui envoyé au patient par e-mail à la création). */
+    @GetMapping(value = "/{ordonnanceId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> pdf(@PathVariable Long ordonnanceId) {
+        OrdonnanceResponseDTO o = service.findById(ordonnanceId);
+        byte[] pdf = pdfService.generer(o, nom(o.getPatientId()), nom(o.getMedecinId()));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"ordonnance-" + o.getCode() + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    private String nom(String utilisateurId) {
+        UtilisateurDTO u = userClient.trouver(utilisateurId);
+        return u == null ? utilisateurId : u.nomComplet();
     }
 
     @PostMapping

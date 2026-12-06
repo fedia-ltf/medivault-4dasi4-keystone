@@ -82,7 +82,7 @@ class VisiteServiceImplTest {
 
         assertThatThrownBy(() -> service.demander(demande(TypeSoin.GLYCEMIE, null, null, false)))
                 .isInstanceOf(RegleMetierException.class);
-        verify(repo, never()).save(any());
+        verify(repo, never()).save(any(Visite.class));
         verifyNoInteractions(verificationOrdonnance);
     }
 
@@ -101,7 +101,7 @@ class VisiteServiceImplTest {
         when(repo.findById(1L)).thenReturn(Optional.of(visite(StatutVisite.ACCEPTEE)));
 
         assertThatThrownBy(() -> service.supprimer(1L)).isInstanceOf(RegleMetierException.class);
-        verify(repo, never()).delete(any());
+        verify(repo, never()).delete(any(Visite.class));
     }
 
     @Test

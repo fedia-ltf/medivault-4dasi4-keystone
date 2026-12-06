@@ -32,7 +32,9 @@ public class OrdonnanceController {
     @GetMapping(value = "/{ordonnanceId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(@PathVariable Long ordonnanceId) {
         OrdonnanceResponseDTO o = service.findById(ordonnanceId);
-        byte[] pdf = pdfService.generer(o, nom(o.getPatientId()), nom(o.getMedecinId()));
+        UtilisateurDTO patient = userClient.trouver(o.getPatientId());
+        byte[] pdf = pdfService.generer(o, patient == null ? o.getPatientId() : patient.nomComplet(),
+                patient == null ? null : patient.email(), nom(o.getMedecinId()));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"ordonnance-" + o.getCode() + ".pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)

@@ -67,7 +67,7 @@ public class OrdonnanceMailService {
         String nomMedecin = medecin != null ? medecin.nomComplet() : o.getMedecinId();
 
         try {
-            byte[] pdf = pdfService.generer(o, patient.nomComplet(), nomMedecin);
+            byte[] pdf = pdfService.generer(o, patient.nomComplet(), patient.email(), nomMedecin);
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(expediteur);

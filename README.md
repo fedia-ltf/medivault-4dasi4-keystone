@@ -339,6 +339,24 @@ et commencent par la connexion Keycloak, qui garde le jeton pour les requêtes s
 
 ---
 
+## CI/CD
+
+Le pipeline GitHub Actions [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) s'exécute à chaque Pull Request vers `main`, à chaque push sur `main` et à la demande (onglet **Actions** → *Run workflow*).
+
+| Étape | Quand | Ce qui est fait |
+|---|---|---|
+| **CI · Backend** | PR et push sur `main` | `mvn verify` (build + tests) des 10 microservices, en parallèle ; MongoDB et RabbitMQ sont fournis au besoin |
+| **CI · Frontend** | PR et push sur `main` | `npm ci`, tests Karma (Chrome headless), `ng build --configuration production` |
+| **CD · Images Docker** | push sur `main` seulement, si toute la CI est verte | build des 11 images (Dockerfiles du dépôt) et publication sur GitHub Container Registry |
+
+Images publiées (tags `latest` et `sha-<commit>`) : `ghcr.io/fedia-ltf/medivault-<service>`, avec `<service>` parmi `eureka-server`, `api-gateway`, `user-service`, `dossier-service`, `ordonnance-service`, `medicament-service`, `soin-domicile-service`, `analyse-service`, `rendezvous-service`, `notification-service` et `frontend`.
+
+```bash
+docker pull ghcr.io/fedia-ltf/medivault-user-service:latest
+```
+
+Aucun secret n'est à configurer : la publication utilise le `GITHUB_TOKEN` du workflow. Les images sont privées à leur création ; pour les rendre publiques : onglet **Packages** de l'organisation → image → *Package settings* → *Change visibility*.
+
 ## Documentation
 
 - [Dossier technique (Word)](Documentation/MediVault_Dossier_Technique.docx)

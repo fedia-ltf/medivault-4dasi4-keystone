@@ -33,6 +33,7 @@ public class VisiteServiceImpl implements IVisiteService {
     private final SoinEventPublisher publisher;                    // étape 9
     private final InfirmierRepository infirmierRepo;
     private final WhatsAppNotifier whatsApp;
+    private final FicheSoinService fiches;                         // fiche de soin PDF
 
     @Override
     @Transactional
@@ -138,6 +139,12 @@ public class VisiteServiceImpl implements IVisiteService {
                 saved.getTypeSoin() != null ? saved.getTypeSoin().name() : null, saved.getDate(), saved.getAdresse(),
                 saved.getInfirmierNom(), saved.getInfirmierTelephone()));
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] fichePdf(Long id) {
+        return fiches.pdf(getById(id));
     }
 
     @Override

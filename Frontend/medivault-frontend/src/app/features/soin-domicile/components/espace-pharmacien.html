@@ -169,6 +169,8 @@
                 <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="envoyerWhatsApp(v)"
                         title="Envoyer à {{ v.infirmierNom }} les infos du patient et du soin"><mv-icon name="mail" [size]="15" /> WhatsApp</button>
               }
+              <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="ouvrirFiche(v)"
+                      title="Fiche de soin PDF envoyée à l'infirmier(ère)"><mv-icon name="clipboard" [size]="15" /> Fiche PDF</button>
             }
           </div>
         </div>

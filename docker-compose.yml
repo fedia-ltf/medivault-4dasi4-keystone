@@ -19,6 +19,8 @@
 #                  console web                                               -> http://localhost:15672 (guest / guest)
 #   keycloak       realm medivault (5 rôles, comptes de démo)                -> http://localhost:8180 (admin / admin)
 #   mailpit        e-mails de test (mot de passe oublié)                     -> http://localhost:8025
+#   openwa         WhatsApp auto-hébergé (profil « whatsapp ») : fiche de soin à l'infirmier
+#                  docker compose up -d openwa                               -> http://localhost:2785 (tableau de bord)
 #
 #   Profil app :   eureka 8761 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
 #                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087 · notification 8088 (interne)
@@ -97,6 +99,25 @@ services:
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
+  # Passerelle WhatsApp open source OpenWA (https://github.com/rmyndharis/OpenWA) : soin-domicile-service
+  # envoie le message et la fiche de soin PDF à l'infirmier affecté. Clé d'API : docker exec medivault-openwa cat /app/data/.api-key
+  openwa:
+    image: ghcr.io/rmyndharis/openwa:latest
+    container_name: medivault-openwa
+    profiles: ["whatsapp", "app"]
+    restart: unless-stopped
+    ports:
+      - "2785:2785"
+    environment:
+      NODE_ENV: development
+      PORT: "2785"
+      DATABASE_TYPE: sqlite
+      DATABASE_SYNCHRONIZE: "true"
+      STORAGE_TYPE: local
+      AUTO_START_SESSIONS: "true"
+    volumes:
+      - openwa-data:/app/data
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -210,6 +231,9 @@ services:
     environment:
       <<: *environnement
       SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
+      OPENWA_URL: http://openwa:2785
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_SESSION: ${OPENWA_SESSION:-}
     volumes:
       - soin-domicile-data:/app/soin-domicile-data
 
@@ -283,3 +307,4 @@ volumes:
   analyse-data:
   rendezvous-data:
   notification-data:
+  openwa-data:

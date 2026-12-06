@@ -247,6 +247,19 @@ export class EspacePharmacien implements OnInit {
     this.ouvrirDansWhatsApp(v.id, window.open('', '_blank'));   // ouverte pendant le clic : sinon la popup est bloquée
   }
 
+  /** Fiche de soin PDF (la même que celle envoyée à l'infirmier), ouverte dans un nouvel onglet. */
+  protected ouvrirFiche(v: Visite): void {
+    const fenetre = window.open('', '_blank');               // ouverte pendant le clic : sinon la popup est bloquée
+    this.soin.fiche(v.id).subscribe({
+      next: pdf => {
+        const url = URL.createObjectURL(pdf);
+        if (fenetre) fenetre.location.href = url; else window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: e => { fenetre?.close(); this.afficherErreur(e); }
+    });
+  }
+
   private ouvrirDansWhatsApp(visiteId: number, fenetre: Window | null): void {
     this.soin.whatsapp(visiteId).subscribe({
       next: m => { if (fenetre) fenetre.location.href = m.lien; else window.location.href = m.lien; },

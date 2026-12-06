@@ -13,6 +13,8 @@ import tn.esprit.medivault.rendezvous.client.UserClient;
 import tn.esprit.medivault.rendezvous.dto.*;
 import tn.esprit.medivault.rendezvous.entity.Creneau;
 import tn.esprit.medivault.rendezvous.enums.*;
+import tn.esprit.medivault.rendezvous.event.*;
+import tn.esprit.medivault.rendezvous.messaging.ConsultationAjouteeListener;
 import tn.esprit.medivault.rendezvous.repository.*;
 import tn.esprit.medivault.rendezvous.service.IIndisponibiliteService;
 import tn.esprit.medivault.rendezvous.service.IRendezvousService;
@@ -63,6 +65,12 @@ class SmartAvailabilityIntegrationTest {
     @Autowired
     private NotificationAttenteRepository notificationAttenteRepository;
 
+    @Autowired
+    private EvenementConsommeRepository evenementConsommeRepository;
+
+    @Autowired
+    private ConsultationAjouteeListener consultationAjouteeListener;
+
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
 
@@ -74,6 +82,7 @@ class SmartAvailabilityIntegrationTest {
 
     @BeforeEach
     void nettoyer() {
+        evenementConsommeRepository.deleteAll();
         notificationAttenteRepository.deleteAll();
         propositionAttenteRepository.deleteAll();
         demandeAttenteRepository.deleteAll();
@@ -523,5 +532,133 @@ class SmartAvailabilityIntegrationTest {
         pool.shutdown();
 
         assertThat(succes).isEqualTo(1);
+    }
+
+    @Test
+    void test13_evenementsSmartAvailabilityContiennentEventIdUuidEtRefusReprogrammationPublie() {
+        LocalDate mercredi = prochainJour(DayOfWeek.WEDNESDAY);
+        CreneauResponse cr = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(mercredi, LocalTime.of(15, 0)),
+                LocalDateTime.of(mercredi, LocalTime.of(15, 30))));
+
+        RendezVousResponse rdv = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-1", cr.getId(), "Suivi", null, null));
+
+        indisponibiliteService.creerIndisponibilite(
+                IndisponibiliteRequest.builder()
+                        .professionnelId("medecin-sami")
+                        .typeProfessionnel(TypeProfessionnel.MEDECIN)
+                        .dateDebut(LocalDateTime.of(mercredi, LocalTime.of(14, 0)))
+                        .dateFin(LocalDateTime.of(mercredi, LocalTime.of(17, 0)))
+                        .motif("Réunion")
+                        .build(),
+                "medecin-sami", "MEDECIN");
+
+        RendezVousResponse refuse = rendezvousService.refuserReprogrammation(rdv.getId(), "patient-1", "PATIENT");
+        assertThat(refuse.isReprogrammationRefusee()).isTrue();
+        assertThat(refuse.getStatut()).isEqualTo(StatutRdv.A_REPROGRAMMER);
+
+        var indispoCaptor = org.mockito.ArgumentCaptor.forClass(IndisponibiliteCreeeEvent.class);
+        var aReprogCaptor = org.mockito.ArgumentCaptor.forClass(RendezVousAReprogrammerEvent.class);
+        var refusCaptor = org.mockito.ArgumentCaptor.forClass(RendezVousReprogrammationRefuseeEvent.class);
+
+        verify(rabbitTemplate).convertAndSend(eq("medivault.events"), eq("indisponibilite.creee"), indispoCaptor.capture());
+        verify(rabbitTemplate).convertAndSend(eq("medivault.events"), eq("rendezvous.a-reprogrammer"), aReprogCaptor.capture());
+        verify(rabbitTemplate).convertAndSend(eq("medivault.events"), eq("rendezvous.reprogrammation-refusee"), refusCaptor.capture());
+
+        assertThat(indispoCaptor.getValue().eventId()).isNotNull();
+        assertThat(aReprogCaptor.getValue().eventId()).isNotNull();
+        assertThat(refusCaptor.getValue().eventId()).isNotNull();
+        assertThat(Set.of(
+                indispoCaptor.getValue().eventId(),
+                aReprogCaptor.getValue().eventId(),
+                refusCaptor.getValue().eventId())).hasSize(3);
+    }
+
+    @Test
+    void test14_consultationAjouteeListenerIdempotentSurDoublon() {
+        LocalDate lundi = prochainJour(DayOfWeek.MONDAY);
+        CreneauResponse cr1 = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(lundi, LocalTime.of(9, 0)),
+                LocalDateTime.of(lundi, LocalTime.of(9, 30))));
+        CreneauResponse cr2 = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(lundi.plusDays(1), LocalTime.of(9, 0)),
+                LocalDateTime.of(lundi.plusDays(1), LocalTime.of(9, 30))));
+
+        RendezVousResponse rdv1 = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-1", cr1.getId(), "Visite 1", null, null));
+        RendezVousResponse rdv2 = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-1", cr2.getId(), "Visite 2", null, null));
+
+        ConsultationAjouteeEvent event = new ConsultationAjouteeEvent(
+                99L, "patient-1", "medecin-sami", List.of(), LocalDateTime.now());
+
+        // Premier traitement : clôture uniquement le plus récent RDV (rdv2)
+        consultationAjouteeListener.onConsultationAjoutee(event, "msg-99");
+        // Doublon / redelivery RabbitMQ : doit être ignoré, rdv1 ne doit PAS être clôturé
+        consultationAjouteeListener.onConsultationAjoutee(event, "msg-99");
+
+        assertThat(rendezVousRepository.findById(rdv2.getId()).orElseThrow().getStatut()).isEqualTo(StatutRdv.TERMINE);
+        assertThat(rendezVousRepository.findById(rdv1.getId()).orElseThrow().getStatut()).isEqualTo(StatutRdv.CONFIRME);
+        assertThat(evenementConsommeRepository.existsById("CONSULTATION_AJOUTEE:99")).isTrue();
+    }
+
+    @Test
+    void test15_consultationAjouteeListenerConcurrenceSimultaneeSansDoublonNiDlq() throws Exception {
+        LocalDate lundi = prochainJour(DayOfWeek.MONDAY);
+        CreneauResponse cr1 = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(lundi, LocalTime.of(9, 0)),
+                LocalDateTime.of(lundi, LocalTime.of(9, 30))));
+        CreneauResponse cr2 = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(lundi.plusDays(1), LocalTime.of(9, 0)),
+                LocalDateTime.of(lundi.plusDays(1), LocalTime.of(9, 30))));
+
+        RendezVousResponse rdv1 = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-1", cr1.getId(), "Visite 1", null, null));
+        RendezVousResponse rdv2 = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-1", cr2.getId(), "Visite 2", null, null));
+
+        ConsultationAjouteeEvent event = new ConsultationAjouteeEvent(
+                150L, "patient-1", "medecin-sami", List.of(), LocalDateTime.now());
+
+        int nbThreads = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(nbThreads);
+        CountDownLatch prets = new CountDownLatch(nbThreads);
+        CountDownLatch depart = new CountDownLatch(1);
+        List<Future<Throwable>> resultats = new java.util.ArrayList<>();
+
+        for (int i = 0; i < nbThreads; i++) {
+            final String msgId = "msg-concurrent-" + i;
+            resultats.add(pool.submit(() -> {
+                prets.countDown();
+                depart.await();
+                try {
+                    consultationAjouteeListener.onConsultationAjoutee(event, msgId);
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                }
+            }));
+        }
+
+        assertThat(prets.await(5, TimeUnit.SECONDS)).isTrue();
+        depart.countDown();
+
+        for (Future<Throwable> f : resultats) {
+            Throwable err = f.get(10, TimeUnit.SECONDS);
+            assertThat(err).as("Aucun doublon concurrent ne doit lever d'exception ni partir en DLQ").isNull();
+        }
+        pool.shutdown();
+
+        // Un seul traitement métier exécuté : seul rdv2 passe TERMINE, rdv1 reste CONFIRME
+        assertThat(rendezVousRepository.findById(rdv2.getId()).orElseThrow().getStatut()).isEqualTo(StatutRdv.TERMINE);
+        assertThat(rendezVousRepository.findById(rdv1.getId()).orElseThrow().getStatut()).isEqualTo(StatutRdv.CONFIRME);
+        assertThat(evenementConsommeRepository.findAll()).hasSize(1);
+        assertThat(evenementConsommeRepository.existsById("CONSULTATION_AJOUTEE:150")).isTrue();
     }
 }

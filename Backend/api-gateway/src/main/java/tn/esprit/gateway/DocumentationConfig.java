@@ -12,7 +12,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-// Swagger unifié : http://localhost:9000/swagger-ui.html montre la documentation des 7 microservices.
+// Swagger unifié : http://localhost:9000/swagger-ui.html montre la documentation des microservices.
 // Chaque document OpenAPI est lu chez le service (trouvé par Eureka) puis adapté pour que « Try it out »
 // passe lui aussi par la Gateway :
 //   - servers = « / » : les requêtes de test partent vers la Gateway, pas vers le port du service ;
@@ -32,6 +32,7 @@ public class DocumentationConfig {
         SERVICES.put("soin-domicile", "SOIN-DOMICILE-SERVICE");
         SERVICES.put("analyse", "ANALYSE-SERVICE");
         SERVICES.put("rendezvous", "RENDEZVOUS-SERVICE");
+        SERVICES.put("notification", "NOTIFICATION-SERVICE");
     }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();

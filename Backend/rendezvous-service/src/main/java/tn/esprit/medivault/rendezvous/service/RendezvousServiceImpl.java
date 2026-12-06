@@ -16,6 +16,7 @@ import tn.esprit.medivault.rendezvous.enums.StatutRdv;
 import tn.esprit.medivault.rendezvous.enums.TypeProfessionnel;
 import tn.esprit.medivault.rendezvous.event.RendezVousAnnuleEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousConfirmeEvent;
+import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammationRefuseeEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammeEvent;
 import tn.esprit.medivault.rendezvous.messaging.RendezvousEventPublisher;
 import tn.esprit.medivault.rendezvous.repository.CreneauRepository;
@@ -524,10 +525,11 @@ public class RendezvousServiceImpl implements IRendezvousService {
         rdv.setReprogrammationRefusee(true);
         RendezVous saved = rendezVousRepository.saveAndFlush(rdv);
 
+        Creneau creneau = saved.getCreneau();
         notificationAttenteRepository.save(NotificationAttente.builder()
                 .patientId(rdv.getPatientId())
                 .demandeAttenteId(0L)
-                .creneauId(rdv.getCreneau() != null ? rdv.getCreneau().getId() : null)
+                .creneauId(creneau != null ? creneau.getId() : null)
                 .type("REPROGRAMMATION")
                 .titre("Propositions alternatives refusées")
                 .message(String.format("Vous avez décliné les créneaux alternatifs pour le rendez-vous #%d. Le rendez-vous reste conservé en attente de reprogrammation ou d'annulation explicite.",
@@ -535,6 +537,17 @@ public class RendezvousServiceImpl implements IRendezvousService {
                 .dateCreation(LocalDateTime.now())
                 .lue(false)
                 .build());
+
+        eventPublisher.publierRendezVousReprogrammationRefusee(new RendezVousReprogrammationRefuseeEvent(
+                saved.getId(),
+                saved.getIndisponibiliteId(),
+                saved.getPatientId(),
+                creneau != null ? creneau.getProfessionnelId() : null,
+                creneau != null && creneau.getTypeProfessionnel() != null ? creneau.getTypeProfessionnel().name() : null,
+                creneau != null ? creneau.getDateDebut() : null,
+                creneau != null ? creneau.getDateFin() : null,
+                LocalDateTime.now()
+        ));
 
         return mapToRendezVousResponse(saved);
     }

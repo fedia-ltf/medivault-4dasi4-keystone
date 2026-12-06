@@ -7,7 +7,7 @@
 #
 # 2) Seulement l'infrastructure (les microservices lancés depuis IntelliJ / mvn spring-boot:run, puis ng serve) :
 #      docker compose up -d
-#    Ordre des services : eureka-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, api-gateway.
+#    Ordre des services : eureka-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, notification, api-gateway.
 #
 #   Tout effacer, données comprises :  docker compose --profile app down -v
 #
@@ -21,7 +21,7 @@
 #   mailpit        e-mails de test (mot de passe oublié)                     -> http://localhost:8025
 #
 #   Profil app :   eureka 8761 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
-#                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087
+#                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087 · notification 8088 (interne)
 #                  (les ports des services sont ouverts pour Swagger et la console H2 ; le front et Postman passent par la Gateway)
 #
 # Si MySQL (XAMPP / WAMP) ou MongoDB tourne déjà sur le poste, ne lancer que le reste, par exemple :
@@ -233,6 +233,19 @@ services:
     volumes:
       - rendezvous-data:/app/rendezvous-data
 
+  notification-service:
+    <<: *microservice
+    build: ./Backend/notification-service
+    # Port 8088 non exposé sur l'hôte : accessible uniquement sur le réseau interne Docker via la Gateway (lb://NOTIFICATION-SERVICE)
+    environment:
+      <<: *environnement
+      SPRING_PROFILES_ACTIVE: keycloak
+      MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
+      DATA_DIR: /app/notification-data
+      SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
+    volumes:
+      - notification-data:/app/notification-data
+
   # Point d'entrée unique : toujours le port 9000 (front, Postman et Swagger passent par ici)
   gateway:
     profiles: ["app"]
@@ -267,3 +280,4 @@ volumes:
   soin-domicile-data:
   analyse-data:
   rendezvous-data:
+  notification-data:

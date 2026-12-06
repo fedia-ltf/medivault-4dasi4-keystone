@@ -26,30 +26,53 @@
                 class="relative grid h-10 w-10 place-items-center rounded-xl bg-white/70 text-ink-600 transition hover:bg-white hover:text-ink-900"
                 aria-label="Notifications">
           <mv-icon name="bell" [size]="19" />
-          @if (waitlist.nonLues() > 0) {
-            <span class="absolute right-2 top-2 flex h-2.5 w-2.5">
-              <span class="absolute inline-flex h-full w-full rounded-full bg-rose-400 animate-ping-soft"></span>
-              <span class="relative inline-flex h-2.5 w-2.5 rounded-full border-2 border-white bg-rose-500"></span>
+          @if (notifService.nonLues() > 0) {
+            <span class="absolute -right-1 -top-1 flex min-w-[1.15rem] items-center justify-center rounded-full px-1 py-0.5 text-[10px] font-extrabold text-white shadow {{ notifService.critiquesNonLues() > 0 ? 'bg-rose-600' : 'bg-aqua-600' }}">
+              {{ notifService.nonLues() > 99 ? '99+' : notifService.nonLues() }}
             </span>
           }
         </button>
         @if (notifOuvert()) {
-          <div class="glass enter absolute right-0 top-12 w-80 rounded-2xl p-2">
-            <p class="px-3 py-2 text-xs font-bold uppercase tracking-widest text-ink-400">
-              Notifications @if (waitlist.nonLues() > 0) { ({{ waitlist.nonLues() }}) }
-            </p>
-            @for (n of notifications(); track n.id) {
-              <button type="button" (click)="ouvrirNotification(n.id, n.lue)" class="w-full text-left flex gap-3 rounded-xl p-3 transition hover:bg-white {{ !n.lue ? 'bg-amber-50/40' : '' }}">
-                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg {{ n.ton }}"><mv-icon [name]="n.icon" [size]="17" /></span>
-                <div class="min-w-0">
-                  <p class="text-sm font-semibold text-ink-900">{{ n.titre }}</p>
-                  <p class="line-clamp-2 text-xs text-ink-500">{{ n.texte }}</p>
-                  <p class="mt-0.5 text-[11px] text-ink-300">{{ n.quand }}</p>
-                </div>
-              </button>
-            } @empty {
-              <p class="px-3 py-4 text-center text-xs text-ink-400">Aucune notification pour le moment.</p>
-            }
+          <div class="glass enter absolute right-0 top-12 w-96 max-w-[calc(100vw-2rem)] rounded-2xl p-2 shadow-2xl">
+            <div class="flex items-center justify-between px-3 py-2">
+              <div class="flex items-center gap-2">
+                <p class="text-xs font-bold uppercase tracking-widest text-ink-500">
+                  Notifications @if (notifService.nonLues() > 0) { ({{ notifService.nonLues() }}) }
+                </p>
+                <span class="h-2 w-2 rounded-full {{ notifService.fluxActif() ? 'bg-emerald-500' : 'bg-ink-300' }}"
+                      [attr.title]="notifService.fluxActif() ? 'Flux SSE actif' : 'Hors ligne'"></span>
+              </div>
+              @if (notifService.nonLues() > 0) {
+                <button type="button" (click)="marquerToutesLues()" class="text-[11px] font-semibold text-aqua-700 hover:underline">
+                  Tout marquer lu
+                </button>
+              }
+            </div>
+            <div class="max-h-96 overflow-y-auto space-y-1">
+              @for (n of notifications(); track n.id) {
+                <button type="button" (click)="ouvrirNotification(n.raw)" class="w-full text-left flex gap-3 rounded-xl p-3 transition hover:bg-white {{ !n.lue ? 'bg-aqua-50/50' : '' }}">
+                  <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg {{ n.ton }}"><mv-icon [name]="n.icon" [size]="17" /></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="truncate text-sm font-semibold text-ink-900">{{ n.titre }}</p>
+                      @if (!n.lue) {
+                        <span class="h-2 w-2 shrink-0 rounded-full bg-aqua-600"></span>
+                      }
+                    </div>
+                    <p class="line-clamp-2 text-xs text-ink-500">{{ n.texte }}</p>
+                    <p class="mt-0.5 text-[11px] text-ink-400">{{ n.categorieLabel }} · {{ n.quand }}</p>
+                  </div>
+                </button>
+              } @empty {
+                <p class="px-3 py-5 text-center text-xs text-ink-400">Aucune notification pour le moment.</p>
+              }
+            </div>
+            <div class="mt-1 border-t border-ink-100/80 pt-1">
+              <a routerLink="/app/notifications" (click)="notifOuvert.set(false)"
+                 class="flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold text-aqua-700 hover:bg-white">
+                Voir tout l’historique <mv-icon name="arrow-right" [size]="14" />
+              </a>
+            </div>
           </div>
         }
       </div>
@@ -60,3 +83,24 @@
     </div>
   </div>
 </header>
+
+<!-- Toast temps réel à l'arrivée d'une nouvelle notification SSE -->
+@if (notifService.derniereNotification(); as toast) {
+  <div class="fixed bottom-5 right-5 z-50 w-96 max-w-[calc(100vw-2rem)] enter">
+    <div class="card border-l-4 p-4 shadow-2xl {{ toast.priorite === 'CRITIQUE' ? 'border-l-rose-600' : 'border-l-aqua-600' }}">
+      <div class="flex items-start gap-3">
+        <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl {{ toast.priorite === 'CRITIQUE' ? 'bg-rose-50 text-rose-700' : 'bg-aqua-50 text-aqua-700' }}">
+          <mv-icon name="bell" [size]="18" />
+        </div>
+        <div class="min-w-0 flex-1 cursor-pointer" (click)="ouvrirNotification(toast)">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">{{ toast.serviceSource }}</p>
+          <p class="truncate text-sm font-bold text-ink-900">{{ toast.titre }}</p>
+          <p class="mt-0.5 line-clamp-2 text-xs text-ink-600">{{ toast.message }}</p>
+        </div>
+        <button type="button" (click)="notifService.fermerToast()" class="text-ink-400 hover:text-ink-800" aria-label="Fermer">
+          <mv-icon name="x" [size]="15" />
+        </button>
+      </div>
+    </div>
+  </div>
+}

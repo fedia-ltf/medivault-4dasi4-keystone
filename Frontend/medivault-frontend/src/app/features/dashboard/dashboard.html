@@ -122,7 +122,7 @@
     <div class="relative">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold">État du système</h3>
-        <span class="chip bg-white/10 text-white/70"><mv-icon name="server" [size]="13" /> {{ enLigne() }}/7 en ligne</span>
+        <span class="chip bg-white/10 text-white/70"><mv-icon name="server" [size]="13" /> {{ enLigne() }}/{{ services().length }} en ligne</span>
       </div>
       <svg viewBox="0 0 300 70" class="mt-5 h-16 w-full">
         <path d="M0 40 H300" stroke="rgb(11 37 69 / .08)" />
@@ -212,6 +212,36 @@
       }
     </ul>
   </article>
+</section>
+
+<!-- ================= Notifications centralisées ================= -->
+<section class="card enter mt-4 p-6 [animation-delay:470ms]">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <h3 class="text-lg font-bold text-ink-900">Notifications récentes</h3>
+      @if (notifService.nonLues() > 0) {
+        <span class="chip bg-aqua-50 text-aqua-700 text-xs font-bold">{{ notifService.nonLues() }} non lue{{ notifService.nonLues() > 1 ? 's' : '' }}</span>
+      }
+    </div>
+    <a routerLink="/app/notifications" class="flex items-center gap-1 text-sm font-semibold text-aqua-600 hover:text-aqua-700">
+      Centre de notifications <mv-icon name="arrow-right" [size]="15" />
+    </a>
+  </div>
+  <div class="mt-4 grid gap-3 md:grid-cols-3">
+    @for (n of notificationsRecentes(); track n.id) {
+      <a [routerLink]="n.meta.route"
+         class="rounded-2xl border p-4 transition hover:border-aqua-300 {{ !n.lue ? 'border-aqua-200 bg-aqua-50/35' : 'border-ink-100 bg-white/70' }}">
+        <div class="flex items-center justify-between gap-2">
+          <span class="chip text-[11px] {{ n.meta.badgeClass }}">{{ n.meta.label }}</span>
+          <span class="text-[11px] text-ink-400">{{ n.dateCreation | date: 'd MMM HH:mm' : '' : 'fr' }}</span>
+        </div>
+        <p class="mt-2 truncate font-semibold text-sm text-ink-900">{{ n.titre }}</p>
+        <p class="mt-1 line-clamp-2 text-xs text-ink-500">{{ n.message }}</p>
+      </a>
+    } @empty {
+      <p class="text-sm text-ink-400 md:col-span-3">Aucune notification récente pour votre espace.</p>
+    }
+  </div>
 </section>
 
 <!-- ================= Agenda ================= -->

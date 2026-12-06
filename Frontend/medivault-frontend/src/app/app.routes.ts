@@ -37,6 +37,7 @@ export const routes: Routes = [
       { path: 'soin-domicile', loadChildren: () => import('./features/soin-domicile/soin-domicile.routes').then(m => m.SOIN_DOMICILE_ROUTES) },
       { path: 'analyses', loadChildren: () => import('./features/analyses/analyses.routes').then(m => m.ANALYSES_ROUTES) },
       { path: 'rendez-vous', loadChildren: () => import('./features/rendez-vous/rendez-vous.routes').then(m => m.RENDEZ_VOUS_ROUTES) },
+      { path: 'notifications', loadChildren: () => import('./features/notifications/notifications.routes').then(m => m.NOTIFICATIONS_ROUTES) },
       {
         path: 'acces-refuse',
         data: { title: 'Accès refusé' },

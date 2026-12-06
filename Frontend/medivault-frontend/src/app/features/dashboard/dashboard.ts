@@ -7,6 +7,8 @@ import { Icon } from '../../shared/icon';
 import { CountUp } from '../../shared/count-up';
 import { DashboardSensiblesAdmin, DashboardSensiblesPharmacien } from '../medicaments/components/dashboard-sensibles';
 import { AuthService } from '../../core/auth.service';
+import { NotificationService } from '../../core/notification.service';
+import { CATEGORIES_META } from '../../core/notification.model';
 import { SensibleService } from '../medicaments/services/sensible.service';
 
 interface Serie { label: string; mois: string[]; prescrites: number[]; delivrees: number[]; }
@@ -19,7 +21,7 @@ interface AnalyseApi { id: number; patientId: string; medecinId: string; laborat
 interface UtilisateurApi { id: string; nom: string; prenom: string; role: string; nomEtablissement?: string; }
 
 const MOIS_COURTS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
-const SERVICES = ['medicament', 'ordonnance', 'dossier', 'soin-domicile', 'analyse', 'rendezvous', 'user'] as const;
+const SERVICES = ['medicament', 'ordonnance', 'dossier', 'soin-domicile', 'analyse', 'rendezvous', 'user', 'notification'] as const;
 type NomService = typeof SERVICES[number];
 
 /** « 2026-11 » pour le mois d'une date ISO ou d'un objet Date */
@@ -34,10 +36,18 @@ const cleJour = (d: string | Date) => (typeof d === 'string' ? d.slice(0, 10) : 
 })
 export class DashboardPage {
   protected auth = inject(AuthService);
+  protected notifService = inject(NotificationService);
   private http = inject(HttpClient);
   private sensible = inject(SensibleService);
   protected role = computed(() => this.auth.utilisateur()?.role);
   private moi = computed(() => this.auth.utilisateur()?.id ?? '');
+
+  protected notificationsRecentes = computed(() =>
+    this.notifService.notifications().slice(0, 3).map(n => ({
+      ...n,
+      meta: CATEGORIES_META[n.categorie] ?? CATEGORIES_META.COMPTE
+    }))
+  );
 
   protected aujourdhui = new Date();
 
@@ -301,6 +311,7 @@ export class DashboardPage {
     });
     this.sonder('soin-domicile', '/api/visites/statistiques');
     this.sonder('user', '/api/professionnels?type=PHARMACIEN');
+    this.sonder('notification', `/api/notifications/destinataire/${encodeURIComponent(this.moi() || 'ping')}/compteur`);
   }
 
   /** Le service répond (même 404 ou 403) = en ligne ; 0 ou 5xx (la Gateway ne le trouve pas) = hors ligne */

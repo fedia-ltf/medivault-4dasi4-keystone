@@ -1,0 +1,158 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: notification-service
+  # Config Server facultatif tant qu'il n'est pas lancé
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+  datasource:
+    url: jdbc:h2:file:${DATA_DIR:./notification-data}/notification_db;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  # RabbitMQ : exchange topic commun medivault.events, files durables + retry + DLQ
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 2000
+    template:
+      retry:
+        enabled: true
+        initial-interval: 500
+        max-attempts: 3
+        multiplier: 2.0
+        max-interval: 2000
+    listener:
+      simple:
+        auto-startup: true
+        missing-queues-fatal: false
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
+          multiplier: 2.0
+          max-interval: 5000
+
+  # Appel synchrone OpenFeign vers user-service (résolution e-mail / nom) + résilience
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 4s
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+medivault:
+  # Sécurité JWT Keycloak : false en dev local/tests, true sous profil "keycloak"
+  security:
+    enabled: false
+    jwk-set-uri: http://localhost:8180/realms/medivault/protocol/openid-connect/certs
+
+  # Envoi e-mail optionnel via API HTTP (Brevo / Resend), inactif si variables absentes
+  mail:
+    api-key: ${BREVO_API_KEY:}
+    expediteur-email: ${MAIL_EXPEDITEUR:}
+    expediteur-nom: MediVault
+    provider: ${MAIL_PROVIDER:brevo}
+    api-url: ${MAIL_API_URL:}
+
+  rabbitmq:
+    exchange: medivault.events
+    dlx: notification.dlx
+    queues:
+      dlq: notification.dlq
+      utilisateur-cree: notification.utilisateur-cree
+      ordonnance-creee: notification.ordonnance-creee
+      analyse-affectee: notification.analyse-affectee
+      resultat-disponible: notification.resultat-disponible
+      pharmacie-sanction: notification.pharmacie-sanction
+      quota-bientot-epuise: notification.quota-bientot-epuise
+      soin-realise: notification.soin-realise
+      mesure-alerte: notification.mesure-alerte
+      rendezvous-confirme: notification.rendezvous-confirme
+      rendezvous-annule: notification.rendezvous-annule
+      waitlist-joined: notification.waitlist-joined
+      waitlist-proposed: notification.waitlist-proposed
+      waitlist-accepted: notification.waitlist-accepted
+      waitlist-rejected: notification.waitlist-rejected
+      waitlist-expired: notification.waitlist-expired
+      indisponibilite-creee: notification.indisponibilite-creee
+      indisponibilite-annulee: notification.indisponibilite-annulee
+      rendezvous-a-reprogrammer: notification.rendezvous-a-reprogrammer
+      rendezvous-reprogramme: notification.rendezvous-reprogramme
+      rendezvous-reprogrammation-refusee: notification.rendezvous-reprogrammation-refusee
+    routing-keys:
+      dlq: notification.dlq
+      utilisateur-cree: utilisateur.cree
+      ordonnance-creee: ordonnance.creee
+      analyse-affectee: analyse.affectee
+      resultat-disponible: resultat.disponible
+      pharmacie-sanction: pharmacie.sanction
+      quota-bientot-epuise: quota.bientot.epuise
+      soin-realise: soin.realise
+      mesure-alerte: mesure.alerte
+      rendezvous-confirme: rendezvous.confirme
+      rendezvous-annule: rendezvous.annule
+      waitlist-joined: waitlist.joined
+      waitlist-proposed: waitlist.proposed
+      waitlist-accepted: waitlist.accepted
+      waitlist-rejected: waitlist.rejected
+      waitlist-expired: waitlist.expired
+      indisponibilite-creee: indisponibilite.creee
+      indisponibilite-annulee: indisponibilite.annulee
+      rendezvous-a-reprogrammer: rendezvous.a-reprogrammer
+      rendezvous-reprogramme: rendezvous.reprogramme
+      rendezvous-reprogrammation-refusee: rendezvous.reprogrammation-refusee
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers
+  health:
+    circuitbreakers:
+      enabled: true

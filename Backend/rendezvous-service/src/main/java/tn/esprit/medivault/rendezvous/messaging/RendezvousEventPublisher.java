@@ -3,14 +3,20 @@ package tn.esprit.medivault.rendezvous.messaging;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.util.UUID;
 import tn.esprit.medivault.rendezvous.event.IndisponibiliteAnnuleeEvent;
 import tn.esprit.medivault.rendezvous.event.IndisponibiliteCreeeEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousAReprogrammerEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousAnnuleEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousConfirmeEvent;
+import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammationRefuseeEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammeEvent;
 import tn.esprit.medivault.rendezvous.event.WaitlistJoinedEvent;
 import tn.esprit.medivault.rendezvous.event.WaitlistSlotAcceptedEvent;
@@ -61,12 +67,15 @@ public class RendezvousEventPublisher {
     @Value("${medivault.rabbitmq.routing-keys.rendezvous-reprogramme:rendezvous.reprogramme}")
     private String routingKeyRendezVousReprogramme;
 
+    @Value("${medivault.rabbitmq.routing-keys.rendezvous-reprogrammation-refusee:rendezvous.reprogrammation-refusee}")
+    private String routingKeyRendezVousReprogrammationRefusee;
+
     public void publierRendezVousConfirme(RendezVousConfirmeEvent event) {
-        publier(routingKeyRendezVousConfirme, "RendezVousConfirme", event);
+        publierAvecMessageId(routingKeyRendezVousConfirme, "RendezVousConfirme", event, UUID.randomUUID().toString());
     }
 
     public void publierRendezVousAnnule(RendezVousAnnuleEvent event) {
-        publier(routingKeyRendezVousAnnule, "RendezVousAnnule", event);
+        publierAvecMessageId(routingKeyRendezVousAnnule, "RendezVousAnnule", event, UUID.randomUUID().toString());
     }
 
     public void publierWaitlistJoined(WaitlistJoinedEvent event) {
@@ -105,12 +114,45 @@ public class RendezvousEventPublisher {
         publier(routingKeyRendezVousReprogramme, "RendezVousReprogramme", event);
     }
 
+    public void publierRendezVousReprogrammationRefusee(RendezVousReprogrammationRefuseeEvent event) {
+        publier(routingKeyRendezVousReprogrammationRefusee, "RendezVousReprogrammationRefusee", event);
+    }
+
     private void publier(String routingKey, String nomEvenement, Object event) {
+        publierAvecMessageId(routingKey, nomEvenement, event, null);
+    }
+
+    private void publierAvecMessageId(String routingKey, String nomEvenement, Object event, String messageId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    envoyerAvecGestionErreur(routingKey, nomEvenement, event, messageId);
+                }
+            });
+        } else {
+            envoyerAvecGestionErreur(routingKey, nomEvenement, event, messageId);
+        }
+    }
+
+    private void envoyerAvecGestionErreur(String routingKey, String nomEvenement, Object event, String messageId) {
         try {
-            rabbitTemplate.convertAndSend(exchange, routingKey, event);
-            log.info("Événement {} publié sur {} avec la clé {} : {}", nomEvenement, exchange, routingKey, event);
+            if (messageId != null) {
+                MessagePostProcessor postProcessor = message -> {
+                    if (message.getMessageProperties().getMessageId() == null) {
+                        message.getMessageProperties().setMessageId(messageId);
+                    }
+                    return message;
+                };
+                rabbitTemplate.convertAndSend(exchange, routingKey, event, postProcessor);
+                log.info("Événement {} publié sur {} avec la clé {} (messageId={}) : {}",
+                        nomEvenement, exchange, routingKey, messageId, event);
+            } else {
+                rabbitTemplate.convertAndSend(exchange, routingKey, event);
+                log.info("Événement {} publié sur {} avec la clé {} : {}", nomEvenement, exchange, routingKey, event);
+            }
         } catch (AmqpException e) {
-            log.error("Échec de publication de {} ({}) : {}", nomEvenement, event, e.getMessage());
+            log.error("Échec de publication de {} après tentatives ({}) : {}", nomEvenement, event, e.getMessage());
         }
     }
 }

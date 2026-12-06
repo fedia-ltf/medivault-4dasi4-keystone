@@ -30,13 +30,26 @@ spring:
     port: 5672
     username: guest
     password: guest
+    template:
+      retry:
+        enabled: true
+        initial-interval: 500
+        max-attempts: 3
+        multiplier: 2.0
+        max-interval: 2000
     listener:
       simple:
         auto-startup: true
         # RabbitMQ absent ou file pas encore créée : le service démarre quand même
         missing-queues-fatal: false
-        # message en erreur : rejeté sans être remis en boucle dans la file
+        # message en erreur : rejeté après épuisement des tentatives (redirigé vers DLQ via RepublishMessageRecoverer)
         default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
+          multiplier: 2.0
+          max-interval: 5000
 
   # Circuit breaker (Resilience4j) sur l'appel OpenFeign vers user-service
   cloud:
@@ -69,8 +82,10 @@ medivault:
     expiration-check-interval-ms: 30000
   rabbitmq:
     exchange: medivault.events
+    dlx: rendezvous.dlx
     queues:
       consultation-ajoutee: rendezvous.consultation-ajoutee
+      consultation-ajoutee-dlq: rendezvous.consultation-ajoutee.dlq
     routing-keys:
       consultation-ajoutee: consultation.ajoutee
       rendezvous-confirme: rendezvous.confirme
@@ -84,6 +99,7 @@ medivault:
       indisponibilite-annulee: indisponibilite.annulee
       rendezvous-a-reprogrammer: rendezvous.a-reprogrammer
       rendezvous-reprogramme: rendezvous.reprogramme
+      rendezvous-reprogrammation-refusee: rendezvous.reprogrammation-refusee
 
 springdoc:
   swagger-ui:

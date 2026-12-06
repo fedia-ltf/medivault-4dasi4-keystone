@@ -2,6 +2,10 @@ package tn.esprit.medivault.rendezvous;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -282,7 +286,8 @@ class SmartWaitlistIntegrationTest {
         assertThat(demandeFinale.getRendezVousConfirmeId()).isEqualTo(rdv.getId());
         assertThat(demandeFinale.getPropositions().get(0).getStatut()).isEqualTo(StatutDemandeAttente.ACCEPTEE);
 
-        verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq("medivault.events"), eq("rendezvous.confirme"), any(Object.class));
+        verify(rabbitTemplate, atLeastOnce()).convertAndSend(
+                eq("medivault.events"), eq("rendezvous.confirme"), any(Object.class), any(MessagePostProcessor.class));
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq("medivault.events"), eq("waitlist.accepted"), any(Object.class));
     }
 
@@ -588,5 +593,61 @@ class SmartWaitlistIntegrationTest {
         assertThatThrownBy(() -> waitlistService.rejoindreWaitlist(demandePause))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void test15_reutilisationLigneRendezVousApresAnnulationGenereDeuxMessageIdsDistincts() {
+        CreneauResponse creneau = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-karim", TypeProfessionnel.MEDECIN,
+                LocalDateTime.now().plusDays(4).withHour(10).withMinute(0).withSecond(0).withNano(0),
+                LocalDateTime.now().plusDays(4).withHour(10).withMinute(30).withSecond(0).withNano(0)));
+
+        RendezVousRequest req1 = new RendezVousRequest();
+        req1.setPatientId("patient-ahmed");
+        req1.setCreneauId(creneau.getId());
+        req1.setMotif("Première consultation");
+        RendezVousResponse rdv1 = rendezvousService.prendreRendezVous(req1);
+
+        rendezvousService.annulerRendezVous(rdv1.getId());
+
+        RendezVousRequest req2 = new RendezVousRequest();
+        req2.setPatientId("patient-sonia");
+        req2.setCreneauId(creneau.getId());
+        req2.setMotif("Nouvelle réservation sur créneau libéré");
+        RendezVousResponse rdv2 = rendezvousService.prendreRendezVous(req2);
+
+        // Même ligne RendezVous réutilisée (creneau_id unique)
+        assertThat(rdv2.getId()).isEqualTo(rdv1.getId());
+
+        rendezvousService.annulerRendezVous(rdv2.getId());
+
+        ArgumentCaptor<MessagePostProcessor> confCaptor = ArgumentCaptor.forClass(MessagePostProcessor.class);
+        verify(rabbitTemplate, times(2)).convertAndSend(
+                eq("medivault.events"), eq("rendezvous.confirme"), any(Object.class), confCaptor.capture());
+
+        List<MessagePostProcessor> confProcessors = confCaptor.getAllValues();
+        String msgId1 = extraireMessageId(confProcessors.get(0));
+        String msgId1Retry = extraireMessageId(confProcessors.get(0));
+        String msgId2 = extraireMessageId(confProcessors.get(1));
+
+        assertThat(msgId1).isNotBlank();
+        // Même MessagePostProcessor (retry producteur) => même messageId
+        assertThat(msgId1Retry).isEqualTo(msgId1);
+        // Deux confirmations distinctes sur le même rendezVousId => messageId différents
+        assertThat(msgId2).isNotBlank().isNotEqualTo(msgId1);
+
+        ArgumentCaptor<MessagePostProcessor> annCaptor = ArgumentCaptor.forClass(MessagePostProcessor.class);
+        verify(rabbitTemplate, times(2)).convertAndSend(
+                eq("medivault.events"), eq("rendezvous.annule"), any(Object.class), annCaptor.capture());
+
+        String annId1 = extraireMessageId(annCaptor.getAllValues().get(0));
+        String annId2 = extraireMessageId(annCaptor.getAllValues().get(1));
+        assertThat(annId1).isNotBlank();
+        assertThat(annId2).isNotBlank().isNotEqualTo(annId1);
+    }
+
+    private String extraireMessageId(MessagePostProcessor processor) {
+        Message msg = processor.postProcessMessage(new Message(new byte[0], new MessageProperties()));
+        return msg.getMessageProperties().getMessageId();
     }
 }

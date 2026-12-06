@@ -126,7 +126,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
         </div>
         @if (estMedecin() && derniereCreee() && !creationOrdonnance()) {
           <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-            <p class="text-sm font-medium text-emerald-700">Ordonnance {{ derniereCreee() }} créée avec succès.</p>
+            <p class="text-sm font-medium text-emerald-700">Ordonnance {{ derniereCreee() }} créée avec succès. Elle sera ajoutée au dossier médical du patient dès que la pharmacie la validera.</p>
             <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="ouvrirCreation()">
               <mv-icon name="plus" [size]="15" /> Créer une autre ordonnance
             </button>

@@ -126,8 +126,8 @@ L'application est composée de **sept microservices métier** et de composants d
 | `ConsultationAjoutee` | `consultation.ajoutee` | dossier | analyse, rendezvous | consultationId, patientId, medecinId, analysesDemandees, date |
 | `RendezVousConfirme` | `rendezvous.confirme` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId, date |
 | `RendezVousAnnule` | `rendezvous.annule` | rendezvous | dossier, analyse | rendezVousId, patientId, professionnelId, typeProfessionnel, analyseId |
-| `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | dossier | ordonnanceId, code, patientId, medecinId, dateEmission |
-| `OrdonnanceStatutModifie` | `ordonnance.statut.modifie` | ordonnance | dossier | ordonnanceId, code, patientId, medecinId, statut, date |
+| `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | dossier (journalisé seulement : l'ordonnance attend la pharmacie) | ordonnanceId, code, patientId, medecinId, dateEmission |
+| `OrdonnanceStatutModifie` | `ordonnance.statut.modifie` | ordonnance | dossier (ajoute l'ordonnance au dossier quand la pharmacie la valide ou la délivre) | ordonnanceId, code, patientId, medecinId, statut, date |
 | `VenteSensibleEnregistree` | `vente.sensible.enregistree` | medicament | ordonnance | ordonnanceId, medicamentId, quantite, pharmacieId, date |
 | `SanctionPharmacie` | `pharmacie.sanction` | medicament | notification (prévu) | pharmacie, motif |
 | `QuotaBientotEpuise` | `quota.bientot.epuise` | medicament | notification (prévu) | pharmacie, médicament, quota utilisé à 80 % |

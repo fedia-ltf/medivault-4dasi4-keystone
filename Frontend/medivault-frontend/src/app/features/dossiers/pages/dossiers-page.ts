@@ -40,7 +40,7 @@ export class DossiersPage {
       .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   }
 
-  /** Ordonnances ajoutées au dossier (création par le médecin, validation et délivrance par la pharmacie) */
+  /** Ordonnances ajoutées au dossier quand la pharmacie les valide ou les délivre */
   protected ordonnancesDossier(d: Dossier) {
     return (d.liens ?? [])
       .filter(l => l.type === 'ORDONNANCE')

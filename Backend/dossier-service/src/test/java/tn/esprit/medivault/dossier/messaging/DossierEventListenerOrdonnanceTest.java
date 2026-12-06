@@ -24,12 +24,21 @@ class DossierEventListenerOrdonnanceTest {
     @InjectMocks private DossierEventListener listener;
 
     @Test
-    void ordonnanceCreee_ajouteeValideeSansEcraserUnStatutPlusRecent() {
+    void ordonnanceCreee_pasEncoreAjouteeAuDossier() {
         listener.onOrdonnanceCreee(new OrdonnanceCreee("2", "ORD-2026-0002", "patient-ahmed", "medecin-karim",
                 LocalDate.now()));
 
+        // Elle n'entre dans le dossier qu'après la validation par la pharmacie
+        verifyNoInteractions(dossierService);
+    }
+
+    @Test
+    void valideeParLaPharmacie_ajouteeAuDossier() {
+        listener.onOrdonnanceStatutModifie(new OrdonnanceStatutModifie("2", "ORD-2026-0002", "patient-ahmed",
+                "medecin-karim", "VALIDEE", LocalDateTime.now()));
+
         verify(dossierService).enregistrerOrdonnance(eq("patient-ahmed"), eq(2L), eq("ORD-2026-0002"), any(),
-                eq("medecin-karim"), eq("VALIDEE"), eq(false));
+                eq("medecin-karim"), eq("VALIDEE"), eq(true));
     }
 
     @Test

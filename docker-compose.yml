@@ -108,7 +108,7 @@ services:
     profiles: ["whatsapp", "app"]
     restart: unless-stopped
     ports:
-      - "2785:2785"
+      - "127.0.0.1:2785:2785"   # seulement depuis ce PC : la clé donne accès au WhatsApp relié
     environment:
       NODE_ENV: development
       PORT: "2785"

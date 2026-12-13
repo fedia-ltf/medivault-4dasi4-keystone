@@ -47,6 +47,17 @@ class FallbacksTest {
     }
 
     @Test
+    void venteRefuseeParMedicamentService_403_raisonTransmise() {
+        byte[] corps = "{\"title\":\"Aucun quota\",\"detail\":\"Aucun quota n'est attribué à cette pharmacie pour ce médicament ce mois-ci.\"}"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        FeignException refus = new FeignException.Forbidden("403", REQUETE, corps, Map.of());
+
+        assertThatThrownBy(() -> new MedicamentClientFallback().create(refus).enregistrerVente(VENTE))
+                .isInstanceOf(RegleMetierException.class)
+                .hasMessageContaining("Aucun quota");
+    }
+
+    @Test
     void medicamentServiceEnPanne_503() {
         assertThatThrownBy(() -> new MedicamentClientFallback().create(new ConnectException("refus")).enregistrerVente(VENTE))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

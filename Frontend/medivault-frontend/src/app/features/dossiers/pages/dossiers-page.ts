@@ -101,8 +101,10 @@ export class DossiersPage {
     'Seul un médecin connecté peut ajouter, modifier ou supprimer une consultation.';
 
   // ---------- Patient actif ----------
-  protected readonly patientId = signal<string>(PATIENT_DEFAUT);
-  protected patientIdSaisi = signal<string>(PATIENT_DEFAUT);
+  // Un patient connecté ne voit QUE son propre dossier ; les autres rôles démarrent sur le patient de démonstration
+  private readonly patientParDefaut = this.auth.role() === 'PATIENT' && this.auth.id() ? this.auth.id()! : PATIENT_DEFAUT;
+  protected readonly patientId = signal<string>(this.patientParDefaut);
+  protected patientIdSaisi = signal<string>(this.patientParDefaut);
 
   // ---------- État du dossier (synthèse) ----------
   protected dossier = signal<Dossier | null>(null);
@@ -257,6 +259,7 @@ export class DossiersPage {
   // =========================================================
 
   protected changerPatient() {
+    if (this.auth.role() === 'PATIENT') return;          // un patient ne peut pas ouvrir le dossier d'un autre
     const nouveau = this.patientIdSaisi().trim();
     if (nouveau && nouveau !== this.patientId()) {
       this.patientId.set(nouveau);
@@ -266,8 +269,8 @@ export class DossiersPage {
   }
 
   protected reinitialiserPatientDefaut() {
-    this.patientIdSaisi.set(PATIENT_DEFAUT);
-    this.patientId.set(PATIENT_DEFAUT);
+    this.patientIdSaisi.set(this.patientParDefaut);
+    this.patientId.set(this.patientParDefaut);
     this.reinitialiserFiltres();
     this.charger();
   }

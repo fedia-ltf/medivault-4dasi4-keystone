@@ -17,6 +17,9 @@
 #                                                                            -> localhost:3306
 #   rabbitmq       exchange medivault.events, une file par consommateur     -> localhost:5672
 #                  console web                                               -> http://localhost:15672 (guest / guest)
+#                  profils « rabbitmq » et « app » : PAS lancé par un simple « docker compose up -d »,
+#                  pour ne pas entrer en conflit avec un RabbitMQ déjà installé sur le poste (service Windows).
+#                  Sans RabbitMQ installé :  docker compose up -d rabbitmq   (ou --profile rabbitmq)
 #   keycloak       realm medivault (5 rôles, comptes de démo)                -> http://localhost:8180 (admin / admin)
 #   mailpit        e-mails de test (mot de passe oublié)                     -> http://localhost:8025
 #   openwa         WhatsApp auto-hébergé (profil « whatsapp ») : fiche de soin à l'infirmier
@@ -82,6 +85,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    profiles: ["rabbitmq", "app"]
     ports:
       - "5672:5672"
       - "15672:15672"

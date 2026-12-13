@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tn.esprit.medivault.soindomicile.dto.AlerteMesureEvent;
 import tn.esprit.medivault.soindomicile.dto.SoinRealiseEvent;
+import tn.esprit.medivault.soindomicile.dto.VisiteDemandeeEvent;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,7 @@ public class SoinEventPublisher {
     @Value("${medivault.rabbitmq.routing-key.alerte-mesure}") private String cleAlerte;
     @Value("${medivault.rabbitmq.routing-key.plan-suivi-cree:plan.suivi.cree}") private String clePlan;
     @Value("${medivault.rabbitmq.routing-key.infirmier-affecte:visite.infirmier.affecte}") private String cleAffectation;
+    @Value("${medivault.rabbitmq.routing-key.visite-demandee:visite.demandee}") private String cleDemande;
 
     public void publierSoinRealise(SoinRealiseEvent e) {
         rabbitTemplate.convertAndSend(exchange, cleSoin, e);
@@ -36,6 +38,16 @@ public class SoinEventPublisher {
             log.info("PlanSuiviCree publié : {}", e);
         } catch (AmqpException ex) {
             log.warn("PlanSuiviCree non publié (RabbitMQ indisponible) pour le plan {} : {}", e.planId(), ex.getMessage());
+        }
+    }
+
+    /** La demande reste enregistrée même si RabbitMQ est arrêté : seule la notification au pharmacien est perdue. */
+    public void publierVisiteDemandee(VisiteDemandeeEvent e) {
+        try {
+            rabbitTemplate.convertAndSend(exchange, cleDemande, e);
+            log.info("VisiteDemandee publiée : {}", e);
+        } catch (AmqpException ex) {
+            log.warn("VisiteDemandee non publiée (RabbitMQ indisponible) pour la visite {} : {}", e.visiteId(), ex.getMessage());
         }
     }
 

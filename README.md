@@ -290,7 +290,8 @@ docker compose --profile app down -v            # tout arrêter ET effacer les d
 ### 2. Lancer les services un par un (développement)
 
 ```bash
-docker compose up -d        # seulement l'infrastructure : MySQL, MongoDB, RabbitMQ, Keycloak, Mailpit
+docker compose up -d        # seulement l'infrastructure : MySQL, MongoDB, Keycloak, Mailpit
+docker compose up -d rabbitmq   # RabbitMQ dans Docker, seulement s'il n'est pas déjà installé sur le poste
 ```
 
 Puis, dans cet ordre (IntelliJ ou `mvn spring-boot:run` dans chaque dossier de `Backend/`) :

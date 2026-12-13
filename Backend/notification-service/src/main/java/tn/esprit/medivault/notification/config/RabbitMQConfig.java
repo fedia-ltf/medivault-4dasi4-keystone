@@ -90,6 +90,11 @@ public class RabbitMQConfig {
     @Value("${medivault.rabbitmq.routing-keys.infirmier-affecte:visite.infirmier.affecte}")
     private String rkInfirmierAffecte;
 
+    @Value("${medivault.rabbitmq.queues.visite-demandee:notification.visite-demandee}")
+    private String qVisiteDemandee;
+    @Value("${medivault.rabbitmq.routing-keys.visite-demandee:visite.demandee}")
+    private String rkVisiteDemandee;
+
     @Value("${medivault.rabbitmq.queues.rendezvous-confirme}")
     private String qRdvConfirme;
     @Value("${medivault.rabbitmq.routing-keys.rendezvous-confirme}")
@@ -183,6 +188,7 @@ public class RabbitMQConfig {
                 Map.entry(qMesureAlerte, rkMesureAlerte),
                 Map.entry(qPlanSuiviCree, rkPlanSuiviCree),
                 Map.entry(qInfirmierAffecte, rkInfirmierAffecte),
+                Map.entry(qVisiteDemandee, rkVisiteDemandee),
                 Map.entry(qRdvConfirme, rkRdvConfirme),
                 Map.entry(qRdvAnnule, rkRdvAnnule),
                 Map.entry(qWaitlistJoined, rkWaitlistJoined),

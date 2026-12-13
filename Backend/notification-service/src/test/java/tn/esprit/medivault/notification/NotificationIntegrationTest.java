@@ -420,4 +420,19 @@ class NotificationIntegrationTest {
         assertThat(medecin).hasSize(1);
         assertThat(medecin.get(0).message()).contains("Ahmed Ben Ali");
     }
+
+    @Test
+    void visiteDemandee_previentLePharmacien() {
+        when(userClient.trouverParId("patient-demande")).thenReturn(new UtilisateurSummaryResponse(
+                "patient-demande", "Ben Ali", "Ahmed", "ahmed.benali@medivault.tn", "PATIENT", true));
+
+        soinListener.onVisiteDemandee(new VisiteDemandeeEvent(43L, "patient-demande", "pharmacie-demande",
+                "INJECTION", LocalDateTime.of(2026, 12, 18, 9, 30), "8 rue Ibn Khaldoun, Ariana", "Insuline 10 UI"), "dem-1");
+
+        var pharmacien = notificationService.listerPourDestinataire("pharmacie-demande", false, false, null);
+        assertThat(pharmacien).hasSize(1);
+        assertThat(pharmacien.get(0).titre()).isEqualTo("Nouvelle demande de soin à domicile");
+        assertThat(pharmacien.get(0).message()).contains("Ahmed Ben Ali", "injection (Insuline 10 UI)",
+                "18/12/2026 à 09:30", "8 rue Ibn Khaldoun");
+    }
 }

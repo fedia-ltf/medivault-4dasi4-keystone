@@ -9,6 +9,7 @@ import tn.esprit.medivault.notification.event.AlerteMesureEvent;
 import tn.esprit.medivault.notification.event.InfirmierAffecteEvent;
 import tn.esprit.medivault.notification.event.PlanSuiviCreeEvent;
 import tn.esprit.medivault.notification.event.SoinRealiseEvent;
+import tn.esprit.medivault.notification.event.VisiteDemandeeEvent;
 
 @Component
 @RequiredArgsConstructor
@@ -28,6 +29,13 @@ public class SoinDomicileNotificationListener {
             PlanSuiviCreeEvent event,
             @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         processor.traiterPlanSuiviCree(event, messageId);
+    }
+
+    @RabbitListener(queues = "${medivault.rabbitmq.queues.visite-demandee:notification.visite-demandee}")
+    public void onVisiteDemandee(
+            VisiteDemandeeEvent event,
+            @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        processor.traiterVisiteDemandee(event, messageId);
     }
 
     @RabbitListener(queues = "${medivault.rabbitmq.queues.infirmier-affecte:notification.infirmier-affecte}")

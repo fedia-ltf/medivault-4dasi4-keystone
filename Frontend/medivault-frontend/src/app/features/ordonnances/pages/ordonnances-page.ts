@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
@@ -69,12 +70,28 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                 </button>
               }
             </div>
-            <label class="block text-sm font-medium text-ink-600">Médicament ID
-              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="number" min="1" [name]="'medicamentId-' + i" [(ngModel)]="ligne.medicamentId" required>
-            </label>
-            <label class="mt-4 block text-sm font-medium text-ink-600">Nom du médicament
-              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" [name]="'nomMedicament-' + i" [(ngModel)]="ligne.nomMedicament" required>
-            </label>
+            <!-- Médicament courant (nom libre) ou médicament SENSIBLE choisi dans le catalogue de medicament-service -->
+            <div class="flex flex-wrap gap-2 text-xs font-semibold">
+              <button type="button" class="chip px-3 py-1.5 {{ ligne.sensible ? 'bg-ink-50 text-ink-500' : 'bg-aqua-500 text-white' }}" (click)="choisirType(ligne, false)">Médicament courant</button>
+              <button type="button" class="chip px-3 py-1.5 {{ ligne.sensible ? 'bg-amber-500 text-white' : 'bg-ink-50 text-ink-500' }}" (click)="choisirType(ligne, true)">Médicament sensible</button>
+            </div>
+            @if (ligne.sensible) {
+              <label class="mt-4 block text-sm font-medium text-ink-600">Médicament sensible (catalogue)
+                <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" [name]="'sensible-' + i" [(ngModel)]="ligne.medicamentId" (ngModelChange)="choisirSensible(ligne, $event)" required>
+                  <option [ngValue]="null" disabled>Choisir dans le catalogue</option>
+                  @for (m of catalogueSensible(); track m.id) { <option [ngValue]="m.id">{{ m.nomCommercial }} · {{ libelleCategorie(m.categorie) }}</option> }
+                </select>
+                @if (!catalogueSensible().length) {
+                  <span class="mt-1 block text-xs text-rose-600">Catalogue indisponible (medicament-service ne répond pas).</span>
+                } @else {
+                  <span class="mt-1 block text-xs text-amber-700">Délivré seulement sur cette ordonnance, dans la limite du quota mensuel de la pharmacie.</span>
+                }
+              </label>
+            } @else {
+              <label class="mt-4 block text-sm font-medium text-ink-600">Nom du médicament
+                <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" [name]="'nomMedicament-' + i" [(ngModel)]="ligne.nomMedicament" required>
+              </label>
+            }
             <div class="mt-4 grid gap-4 sm:grid-cols-3">
               <label class="text-sm font-medium text-ink-600">Posologie
                 <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" [name]="'posologie-' + i" [(ngModel)]="ligne.posologie" required>
@@ -398,7 +415,11 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                       <p class="text-xs font-mono text-ink-400">Médicament {{ i + 1 }}</p>
                       <p class="mt-1 text-lg font-semibold text-ink-900">{{ ligne.nomMedicament }}</p>
                     </div>
-                    <span class="rounded-lg bg-ink-50 px-2.5 py-1 text-xs font-medium text-ink-500">ID {{ ligne.medicamentId }}</span>
+                    @if (sensibleDuCatalogue(ligne.medicamentId); as m) {
+                      <span class="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">Médicament sensible · {{ libelleCategorie(m.categorie) }}</span>
+                    } @else {
+                      <span class="rounded-lg bg-ink-50 px-2.5 py-1 text-xs font-medium text-ink-500">ID {{ ligne.medicamentId }}</span>
+                    }
                   </div>
                   <p class="mt-2 text-sm text-ink-500">{{ ligne.posologie }}</p>
                   <div class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
@@ -489,6 +510,9 @@ export class OrdonnancesPage {
   private readonly api = inject(OrdonnanceService);
   private readonly annuaire = inject(PatientsService);
   protected readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  /** Catalogue des médicaments sensibles (medicament-service) : un médicament sensible se CHOISIT ici, son id est celui du catalogue. */
+  protected readonly catalogueSensible = signal<MedicamentCatalogue[]>([]);
   protected readonly utilisateur = this.auth.utilisateur;
   protected readonly saisie = { patientId: null as string | null, medecinId: null as string | null };
   protected readonly lignes: LigneSaisie[] = [this.nouvelleLigne()];
@@ -593,6 +617,41 @@ export class OrdonnancesPage {
 
   constructor() {
     this.charger();
+    this.http.get<MedicamentCatalogue[]>('/api/medicaments-sensibles').subscribe({
+      next: liste => this.catalogueSensible.set([...liste].sort((a, b) => a.nomCommercial.localeCompare(b.nomCommercial))),
+      error: () => this.catalogueSensible.set([])
+    });
+  }
+
+  protected sensibleDuCatalogue(id: number | null): MedicamentCatalogue | undefined {
+    return id === null ? undefined : this.catalogueSensible().find(m => m.id === id);
+  }
+
+  protected libelleCategorie(categorie: string): string {
+    return ({ STUPEFIANT: 'stupéfiant', PSYCHOTROPE: 'psychotrope', ABORTIF: 'abortif' } as Record<string, string>)[categorie]
+      ?? categorie.toLowerCase();
+  }
+
+  protected choisirType(ligne: LigneSaisie, sensible: boolean) {
+    if (ligne.sensible === sensible) return;
+    ligne.sensible = sensible;
+    ligne.medicamentId = null;
+    ligne.nomMedicament = '';
+  }
+
+  /** Le nom vient du catalogue : l'ordonnance et medicament-service parlent du même médicament. */
+  protected choisirSensible(ligne: LigneSaisie, id: number | null) {
+    ligne.nomMedicament = this.sensibleDuCatalogue(id)?.nomCommercial ?? '';
+  }
+
+  /**
+   * Médicament courant : identifiant calculé à partir du nom, toujours >= 100000,
+   * donc jamais confondu avec un médicament sensible du catalogue (1, 2, 3...).
+   */
+  private identifiantCourant(nom: string): number {
+    let h = 0;
+    for (const c of nom.trim().toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 900000;
+    return 100000 + h;
   }
 
   protected charger() {
@@ -829,6 +888,7 @@ export class OrdonnancesPage {
     this.saisie.patientId = ordonnance.patientId;
     this.saisie.medecinId = ordonnance.medecinId;
     this.lignes.splice(0, this.lignes.length, ...ordonnance.lignes.map(ligne => ({
+      sensible: !!this.sensibleDuCatalogue(ligne.medicamentId),
       medicamentId: ligne.medicamentId,
       nomMedicament: ligne.nomMedicament,
       posologie: ligne.posologie,
@@ -870,6 +930,9 @@ export class OrdonnancesPage {
   protected creer() {
     this.erreur.set('');
     this.succes.set('');
+    for (const ligne of this.lignes) {       // courant : id déduit du nom ; sensible : id du catalogue
+      if (!ligne.sensible && ligne.nomMedicament.trim()) ligne.medicamentId = this.identifiantCourant(ligne.nomMedicament);
+    }
     const lignesValides = this.lignes.every(ligne =>
       ligne.medicamentId !== null && ligne.medicamentId > 0 &&
       ligne.nomMedicament.trim() &&
@@ -917,7 +980,7 @@ export class OrdonnancesPage {
   }
 
   private nouvelleLigne(): LigneSaisie {
-    return { medicamentId: null, nomMedicament: '', posologie: '', dureeJours: null, quantite: null };
+    return { sensible: false, medicamentId: null, nomMedicament: '', posologie: '', dureeJours: null, quantite: null };
   }
 
   private reinitialiserFormulaire() {
@@ -928,9 +991,19 @@ export class OrdonnancesPage {
 }
 
 interface LigneSaisie {
+  /** true : choisi dans le catalogue des médicaments sensibles */
+  sensible: boolean;
   medicamentId: number | null;
   nomMedicament: string;
   posologie: string;
   dureeJours: number | null;
   quantite: number | null;
+}
+
+/** Médicament sensible du catalogue de medicament-service (GET /api/medicaments-sensibles) */
+interface MedicamentCatalogue {
+  id: number;
+  nomCommercial: string;
+  dci: string;
+  categorie: string;
 }

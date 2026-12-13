@@ -74,6 +74,10 @@ class VisiteServiceImplTest {
 
         assertThat(v.getStatut()).isEqualTo(StatutVisite.DEMANDEE);
         verify(verificationOrdonnance).verifier(TypeSoin.MESURE_TENSION, null, PATIENT);
+        ArgumentCaptor<VisiteDemandeeEvent> demande = ArgumentCaptor.forClass(VisiteDemandeeEvent.class);
+        verify(publisher).publierVisiteDemandee(demande.capture());          // le pharmacien est prévenu
+        assertThat(demande.getValue().pharmacieId()).isEqualTo(PHARMACIE);
+        assertThat(demande.getValue().typeSoin()).isEqualTo("MESURE_TENSION");
     }
 
     @Test
@@ -84,6 +88,7 @@ class VisiteServiceImplTest {
                 .isInstanceOf(RegleMetierException.class);
         verify(repo, never()).save(any(Visite.class));
         verifyNoInteractions(verificationOrdonnance);
+        verifyNoInteractions(publisher);
     }
 
     // ---------- Modification, suppression, annulation ----------
@@ -200,6 +205,44 @@ class VisiteServiceImplTest {
 
         verify(publisher).publierSoinRealise(any());
         verify(publisher).publierAlerteMesure(any(AlerteMesureEvent.class));
+    }
+
+    @Test
+    void rapport_mesureDeTensionSansTension_refuse_RG10() {
+        Visite v = visite(StatutVisite.ACCEPTEE);
+        v.setTypeSoin(TypeSoin.MESURE_TENSION);
+        v.setPharmacienId(PHARMACIEN);
+        when(repo.findById(1L)).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> service.saisirRapport(1L, new RapportRequest(PHARMACIEN, null, 1.2, false, null, null)))
+                .isInstanceOf(RegleMetierException.class)
+                .hasMessageContaining("tension");
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void rapport_injectionNonFaiteSansExplication_refuse_RG10() {
+        Visite v = visite(StatutVisite.ACCEPTEE);
+        v.setPharmacienId(PHARMACIEN);
+        when(repo.findById(1L)).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> service.saisirRapport(1L, new RapportRequest(PHARMACIEN, null, null, false, null, " ")))
+                .isInstanceOf(RegleMetierException.class);
+    }
+
+    @Test
+    void rapport_glycemie_neGardeQueLaGlycemie_RG10() {
+        Visite v = visite(StatutVisite.ACCEPTEE);
+        v.setTypeSoin(TypeSoin.GLYCEMIE);
+        v.setPharmacienId(PHARMACIEN);
+        when(repo.findById(1L)).thenReturn(Optional.of(v));
+        when(repo.save(any(Visite.class))).thenAnswer(i -> i.getArgument(0));
+
+        Visite realisee = service.saisirRapport(1L, new RapportRequest(PHARMACIEN, "13/8", 1.05, true, null, "À jeun"));
+
+        assertThat(realisee.getGlycemie()).isEqualTo(1.05);
+        assertThat(realisee.getTension()).isNull();
+        assertThat(realisee.isInjectionFaite()).isFalse();
     }
 
     @Test

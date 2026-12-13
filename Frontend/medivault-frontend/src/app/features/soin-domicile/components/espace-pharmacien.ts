@@ -78,6 +78,9 @@ export class EspacePharmacien implements OnInit {
   protected readonly enEdition = signal<number | 'nouveau' | null>(null);
   protected fiche: InfirmierRequest = this.ficheVide();
   protected rapport: RapportRequest = { pharmacienId: '' };
+  // Détails propres à chaque soin, ajoutés en tête des observations (site d'injection, bras, moment, tubes...)
+  protected rapportDetail = { site: '', bras: '', moment: '', tubes: undefined as number | undefined, laboratoire: '' };
+  protected readonly sitesInjection = ['Bras gauche', 'Bras droit', 'Cuisse gauche', 'Cuisse droite', 'Abdomen', 'Fessier'];
 
   private get pharmacienId(): string { return this.auth.utilisateur()?.id ?? this.auth.utilisateur()?.email ?? ''; }
 
@@ -270,14 +273,15 @@ export class EspacePharmacien implements OnInit {
   // 2. Saisir le rapport de l'infirmier : il part automatiquement au dossier médical
   protected ouvrirRapport(v: Visite): void {
     this.enAffectation.set(null);
-    this.rapport = { pharmacienId: this.pharmacienId, dose: v.dose, injectionFaite: v.typeSoin === 'INJECTION' };
+    this.rapport = { pharmacienId: this.pharmacienId, dose: v.dose, injectionFaite: v.typeSoin === 'INJECTION' ? true : undefined };
+    this.rapportDetail = { site: '', bras: '', moment: '', tubes: undefined, laboratoire: '' };
     this.enRapport.set(v);
   }
 
   protected enregistrerRapport(): void {
     const v = this.enRapport();
     if (!v) return;
-    this.soin.saisirRapport(v.id, this.rapport).subscribe({
+    this.soin.saisirRapport(v.id, this.rapportPour(v)).subscribe({
       next: () => {
         this.enRapport.set(null);
         this.succes(`Rapport enregistré et ajouté au dossier médical de ${v.patientId}.`);
@@ -285,6 +289,43 @@ export class EspacePharmacien implements OnInit {
       },
       error: e => this.afficherErreur(e)
     });
+  }
+
+  protected observationsObligatoires(v: Visite): boolean {
+    return v.typeSoin === 'PRISE_DE_SANG' || (v.typeSoin === 'INJECTION' && this.rapport.injectionFaite === false);
+  }
+
+  /** Observations obligatoires : texte saisi, ou pour une prise de sang au moins les tubes / le laboratoire. */
+  protected rapportCompletPourObservations(): boolean {
+    const v = this.enRapport();
+    if (v?.typeSoin === 'PRISE_DE_SANG' && (this.rapportDetail.tubes || this.rapportDetail.laboratoire.trim())) return true;
+    return !!this.rapport.observations?.trim();
+  }
+
+  /** Seules les mesures du soin réalisé partent ; les détails (site, bras, moment, tubes) précèdent les observations. */
+  private rapportPour(v: Visite): RapportRequest {
+    const d = this.rapportDetail;
+    const details: string[] = [];
+    switch (v.typeSoin) {
+      case 'INJECTION': if (d.site && this.rapport.injectionFaite) details.push('Site : ' + d.site.toLowerCase()); break;
+      case 'MESURE_TENSION': if (d.bras) details.push('Mesurée au ' + d.bras); break;
+      case 'GLYCEMIE': if (d.moment) details.push('Mesure ' + d.moment); break;
+      case 'PRISE_DE_SANG':
+        if (d.tubes) details.push(d.tubes + ' tube' + (d.tubes > 1 ? 's' : '') + ' prélevé' + (d.tubes > 1 ? 's' : ''));
+        if (d.laboratoire.trim()) details.push('envoyé' + (d.tubes && d.tubes > 1 ? 's' : '') + ' à ' + d.laboratoire.trim());
+        break;
+    }
+    const texte = this.rapport.observations?.trim();
+    const observations = [details.join(', '), texte].filter(x => !!x).join('. ') || undefined;
+    const r = this.rapport;
+    return {
+      pharmacienId: r.pharmacienId,
+      tension: v.typeSoin === 'MESURE_TENSION' ? r.tension : undefined,
+      glycemie: v.typeSoin === 'GLYCEMIE' ? r.glycemie : undefined,
+      injectionFaite: v.typeSoin === 'INJECTION' ? r.injectionFaite : undefined,
+      dose: v.typeSoin === 'INJECTION' ? r.dose : undefined,
+      observations
+    };
   }
 
   protected refuser(v: Visite): void {

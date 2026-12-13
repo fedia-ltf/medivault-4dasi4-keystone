@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, debounceTime, switchMap } from 'rxjs';
+import { EMPTY, Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Icon } from '../../../shared/icon';
 import { AuthService } from '../../../core/auth.service';
 import { SoinService, messageErreur } from '../services/soin.service';
 import { LocalisationService } from '../services/localisation.service';
 import { AnnuaireSoinService, adressePatient } from '../services/annuaire.service';
+import { OrdonnanceService } from '../../ordonnances/services/ordonnance.service';
+import { LigneOrdonnance, Ordonnance } from '../../ordonnances/models/ordonnance.model';
 import {
   RechercheVisites, STATUTS, StatutVisite, TYPES_SOIN, Visite, VisiteRequest, libelleSoin, lienCarte, nomPharmacie,
   ordonnanceObligatoire
@@ -27,6 +29,15 @@ export class EspacePatient implements OnInit {
   private localisation = inject(LocalisationService);
   private annuaire = inject(AnnuaireSoinService);
   private destroyRef = inject(DestroyRef);
+  private ordonnances = inject(OrdonnanceService);
+  private http = inject(HttpClient);
+
+  // Ordonnances encore utilisables (VALIDEE ou PARTIELLEMENT_DELIVREE, non expirées) et catalogue des médicaments sensibles
+  protected readonly mesOrdonnances = signal<Ordonnance[]>([]);
+  protected readonly ordonnanceChoisie = signal<Ordonnance | null>(null);
+  // '' | 'chargement' | 'indisponible' : ordonnance-service arrêté ne doit pas ressembler à « aucune ordonnance »
+  protected readonly etatOrdonnances = signal<'' | 'chargement' | 'indisponible'>('');
+  private readonly sensibles = signal<Map<number, string>>(new Map());
 
   protected readonly typesSoin = TYPES_SOIN;
   protected readonly pharmacies = this.annuaire.pharmacies;
@@ -79,6 +90,7 @@ export class EspacePatient implements OnInit {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(v => this.resultats.set(v));
     this.charger();
+    this.chargerOrdonnances();
     this.localiser();             // l'adresse se remplit toute seule avec la position actuelle
   }
 
@@ -102,6 +114,7 @@ export class EspacePatient implements OnInit {
   }
 
   protected charger(): void {
+    if (this.etatOrdonnances() === 'indisponible') this.chargerOrdonnances();   // « Actualiser » réessaie aussi
     this.soin.lister({ patientId: this.patientId }).subscribe({
       next: v => this.visites.set(v),
       error: e => this.afficherErreur(e)
@@ -125,13 +138,67 @@ export class EspacePatient implements OnInit {
 
   protected ordonnanceObligatoire(): boolean { return ordonnanceObligatoire(this.demande.typeSoin); }
 
+  /** Mes ordonnances valides (ordonnance-service) et le catalogue des médicaments sensibles (medicament-service). */
+  protected chargerOrdonnances(): void {
+    if (!this.auth.utilisateur()?.id) return;
+    const aujourdhui = new Date().toISOString().slice(0, 10);
+    this.etatOrdonnances.set('chargement');
+    this.ordonnances.parPatient(this.patientId).subscribe({
+      next: liste => {
+        this.etatOrdonnances.set('');
+        this.mesOrdonnances.set(liste.filter(o =>
+          ['VALIDEE', 'PARTIELLEMENT_DELIVREE'].includes(o.statut) && (!o.dateExpiration || o.dateExpiration >= aujourdhui)));
+      },
+      error: () => { this.etatOrdonnances.set('indisponible'); this.mesOrdonnances.set([]); }
+    });
+    this.http.get<{ id: number; nomCommercial: string }[]>('/api/medicaments-sensibles')
+      .pipe(catchError(() => of([] as { id: number; nomCommercial: string }[])))
+      .subscribe(l => this.sensibles.set(new Map(l.map(m => [m.id, m.nomCommercial]))));
+  }
+
+  protected choisirOrdonnance(id: number | undefined): void {
+    const o = this.mesOrdonnances().find(x => x.id === Number(id)) ?? null;
+    this.ordonnanceChoisie.set(o);
+    this.demande.medicamentId = undefined;
+    this.demande.medicamentSensible = false;
+    if (o?.lignes.length === 1) this.choisirMedicament(o.lignes[0].medicamentId);   // un seul médicament : choisi d'office
+  }
+
+  /** Le médicament injecté vient de l'ordonnance ; s'il est au catalogue des sensibles, la vente sera déclarée. */
+  protected choisirMedicament(id: number | undefined): void {
+    const ligne = this.ordonnanceChoisie()?.lignes.find(l => l.medicamentId === Number(id));
+    this.demande.medicamentId = ligne?.medicamentId;
+    this.demande.medicamentSensible = !!ligne && this.estSensible(ligne);
+    if (ligne) this.demande.dose = ligne.nomMedicament + (ligne.posologie ? ' — ' + ligne.posologie : '');
+  }
+
+  protected estSensible(l: LigneOrdonnance): boolean { return this.sensibles().has(l.medicamentId); }
+
+  protected libelleOrdonnance(o: Ordonnance): string {
+    const date = o.dateEmission ? o.dateEmission.split('-').reverse().join('/') : '';
+    return `${o.code} · ${date} · ${o.lignes.map(l => l.nomMedicament).join(', ')}`;
+  }
+
+  protected libelleLigne(l: LigneOrdonnance): string {
+    return l.nomMedicament + (l.posologie ? ' — ' + l.posologie : '') + (this.estSensible(l) ? ' · médicament sensible' : '');
+  }
+
   protected envoyer(): void {
-    this.soin.demander({ ...this.demande, patientId: this.patientId }).subscribe({
+    const injection = this.demande.typeSoin === 'INJECTION';
+    const requete: VisiteRequest = {
+      ...this.demande,
+      patientId: this.patientId,
+      ordonnanceId: this.ordonnanceObligatoire() ? this.demande.ordonnanceId : undefined,
+      medicamentId: injection ? this.demande.medicamentId : undefined,
+      medicamentSensible: injection && this.demande.medicamentSensible
+    };
+    this.soin.demander(requete).subscribe({
       next: () => {
         this.succes('Demande envoyée à ' + nomPharmacie(this.demande.pharmacieId) + '. Vous serez informé dès qu\'un infirmier est affecté.');
         const { adresse, latitude, longitude } = this.demande;   // on garde la position pour la prochaine demande
         this.memoriserAdresse(adresse);
         this.demande = { ...this.demandeVide(), adresse, latitude, longitude };
+        this.ordonnanceChoisie.set(null);
         this.charger();
       },
       error: e => this.afficherErreur(e)

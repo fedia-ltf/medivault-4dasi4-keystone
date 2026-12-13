@@ -79,6 +79,7 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
+    instance-id: localhost:${spring.application.name}:${server.port}
 
 medivault:
   # Sécurité JWT Keycloak : false en dev local/tests, true sous profil "keycloak"
@@ -109,6 +110,7 @@ medivault:
       mesure-alerte: notification.mesure-alerte
       plan-suivi-cree: notification.plan-suivi-cree
       infirmier-affecte: notification.infirmier-affecte
+      visite-demandee: notification.visite-demandee
       rendezvous-confirme: notification.rendezvous-confirme
       rendezvous-annule: notification.rendezvous-annule
       waitlist-joined: notification.waitlist-joined
@@ -133,6 +135,7 @@ medivault:
       mesure-alerte: mesure.alerte
       plan-suivi-cree: plan.suivi.cree
       infirmier-affecte: visite.infirmier.affecte
+      visite-demandee: visite.demandee
       rendezvous-confirme: rendezvous.confirme
       rendezvous-annule: rendezvous.annule
       waitlist-joined: waitlist.joined

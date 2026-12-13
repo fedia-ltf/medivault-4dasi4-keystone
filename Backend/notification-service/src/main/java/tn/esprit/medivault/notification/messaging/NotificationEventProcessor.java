@@ -360,6 +360,37 @@ public class NotificationEventProcessor {
         enregistrerSiNouveau(cle, "PlanSuiviCree", cibles);
     }
 
+    /** Un patient a demandé un soin à domicile : le pharmacien de la pharmacie choisie doit le confirmer. */
+    @Transactional
+    public void traiterVisiteDemandee(VisiteDemandeeEvent e, String messageId) {
+        if (e == null || blank(e.pharmacieId())) {
+            return;
+        }
+        String cle = cleAvecFallback("VISITE_DEMANDEE", e.visiteId(), messageId,
+                e.patientId() + ":" + e.pharmacieId() + ":" + val(e.date()));
+        String soin = libelleSoin(e.typeSoin())
+                + (blank(e.dose()) ? "" : " (" + e.dose().trim() + ")");
+        List<CreerNotificationCommand> cibles = new java.util.ArrayList<>();
+        cibles.add(new CreerNotificationCommand(
+                e.pharmacieId(),
+                "PHARMACIEN",
+                CategorieNotification.SOIN_DOMICILE,
+                "VisiteDemandee",
+                "soin-domicile-service",
+                "Nouvelle demande de soin à domicile",
+                nomPatient(e.patientId()) + " demande une " + soin + " le " + formaterDate(e.date())
+                        + (blank(e.adresse()) ? "" : " — " + e.adresse().trim())
+                        + ". Affectez un(e) infirmier(ère) pour confirmer la visite.",
+                PrioriteNotification.HAUTE,
+                "VISITE",
+                val(e.visiteId()),
+                null,
+                cle,
+                false
+        ));
+        enregistrerSiNouveau(cle, "VisiteDemandee", cibles);
+    }
+
     /** Le pharmacien a confirmé la visite et affecté un infirmier : le patient (et le médecin du suivi) sont prévenus. */
     @Transactional
     public void traiterInfirmierAffecte(InfirmierAffecteEvent e, String messageId) {

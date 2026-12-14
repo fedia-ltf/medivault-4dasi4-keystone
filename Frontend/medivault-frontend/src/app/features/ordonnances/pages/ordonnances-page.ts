@@ -1001,7 +1001,15 @@ export class OrdonnancesPage {
         }
         this.charger();
       },
-      error: () => { this.chargement.set(false); this.erreur.set('La création a été refusée par le serveur.'); }
+      error: (e: { status?: number; error?: { detail?: string; conflits?: string[] } }) => {
+        this.chargement.set(false);
+        // 409 « Conflit médicament » : ordonnance-service a trouvé une allergie dans le dossier (dossier-service)
+        const conflits = e.error?.conflits;
+        this.erreur.set(conflits?.length
+          ? 'Ordonnance refusée — ' + conflits.join(' ; ')
+          : e.status === 0 ? 'ordonnance-service ne répond pas.'
+          : (e.error?.detail ?? 'La création a été refusée par le serveur.'));
+      }
     });
   }
 

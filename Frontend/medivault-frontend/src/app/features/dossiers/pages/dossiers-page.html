@@ -493,6 +493,9 @@
                         {{ c.date ? (c.date | date:'dd MMM yyyy') : 'Date non définie' }}
                       </p>
                       <p class="text-xs text-ink-400 font-mono">{{ c.date ? (c.date | date:'HH:mm') : '' }}</p>
+                      @if (c.rendezVousId) {
+                        <span class="mt-1 inline-block rounded-md bg-aqua-50 px-1.5 py-0.5 text-[10px] font-semibold text-aqua-700" title="Rendez-vous confirmé associé à cette consultation">RDV #{{ c.rendezVousId }}</span>
+                      }
                     </div>
                   </div>
                 </td>

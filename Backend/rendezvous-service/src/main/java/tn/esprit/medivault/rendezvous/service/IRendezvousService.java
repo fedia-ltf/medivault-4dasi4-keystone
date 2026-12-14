@@ -40,6 +40,12 @@ public interface IRendezvousService {
 
     void traiterConsultationAjoutee(String patientId, String medecinId);
 
+    /**
+     * Dernier rendez-vous CONFIRME entre un patient et un professionnel (appel synchrone de dossier-service
+     * avant d'ajouter une consultation). 404 s'il n'y en a aucun.
+     */
+    RendezVousResponse getDernierRendezVousConfirme(String patientId, String professionnelId);
+
     List<CreneauResponse> getCreneauxAlternatifs(Long rendezVousId);
 
     RendezVousResponse reprogrammerRendezVous(Long rendezVousId, Long nouveauCreneauId, String actorId, String actorRole);

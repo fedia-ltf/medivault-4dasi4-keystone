@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.medivault.dossier.clients.RendezvousClient;
 import tn.esprit.medivault.dossier.clients.UserClient;
 import tn.esprit.medivault.dossier.dto.*;
 import tn.esprit.medivault.dossier.entities.*;
@@ -39,6 +40,7 @@ public class DossierService {
     private final DossierMapper dossierMapper;
     private final DossierEventPublisher eventPublisher;
     private final UserClient userClient;
+    private final RendezvousClient rendezvousClient;
 
     static final String ROLE_MEDECIN = "MEDECIN";
 
@@ -128,8 +130,13 @@ public class DossierService {
                     "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
         }
 
+        // Appel synchrone (OpenFeign) vers rendezvous-service : la consultation doit correspondre
+        // à un rendez-vous CONFIRME entre ce patient et ce médecin (sinon 403, service en panne : 503).
+        RendezVousResponse rendezVous = rendezvousClient.rendezVousConfirme(dossier.getPatientId(), req.medecinId());
+
         Consultation consultation = Consultation.builder()
                 .medecinId(req.medecinId())
+                .rendezVousId(rendezVous.id())
                 .date(LocalDateTime.now())
                 .motif(req.motif())
                 .diagnostic(req.diagnostic())

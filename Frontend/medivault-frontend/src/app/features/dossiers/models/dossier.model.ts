@@ -12,6 +12,8 @@ export interface Consultation {
   diagnostic: string;
   observations: string;
   analysesDemandees: string[];
+  /** Rendez-vous confirmé (rendezvous-service) associé à la consultation */
+  rendezVousId?: number | null;
 }
 
 /**

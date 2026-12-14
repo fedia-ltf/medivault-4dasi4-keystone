@@ -397,6 +397,17 @@ public class RendezvousServiceImpl implements IRendezvousService {
 
     @Override
     @Transactional(readOnly = true)
+    public RendezVousResponse getDernierRendezVousConfirme(String patientId, String professionnelId) {
+        return rendezVousRepository.findTopByPatientIdAndCreneauProfessionnelIdAndStatutOrderByCreneauDateDebutDesc(
+                        patientId, professionnelId, StatutRdv.CONFIRME)
+                .map(this::mapToRendezVousResponse)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun rendez-vous confirmé entre le patient " + patientId
+                                + " et le professionnel " + professionnelId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CreneauResponse> getCreneauxAlternatifs(Long rendezVousId) {
         RendezVous rdv = rendezVousRepository.findById(rendezVousId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rendez-vous introuvable"));

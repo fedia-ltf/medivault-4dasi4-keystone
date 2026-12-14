@@ -64,7 +64,8 @@ public class DossierMapper {
                 c.getMotif(),
                 c.getDiagnostic(),
                 c.getObservations(),
-                c.getAnalysesDemandees()
+                c.getAnalysesDemandees(),
+                c.getRendezVousId()
         );
     }
 

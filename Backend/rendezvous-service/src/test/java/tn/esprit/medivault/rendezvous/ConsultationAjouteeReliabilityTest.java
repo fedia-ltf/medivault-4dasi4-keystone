@@ -134,6 +134,31 @@ class ConsultationAjouteeReliabilityTest {
     }
 
     @Test
+    void verificationRendezVousConfirme_trouveLeRdv_puis404ApresConsultation() {
+        LocalDate demain = LocalDate.now().plusDays(1);
+        CreneauResponse cr = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(demain, LocalTime.of(11, 0)),
+                LocalDateTime.of(demain, LocalTime.of(11, 30))));
+        RendezVousResponse rdv = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-2", cr.getId(), "Consultation", null, null));
+
+        // Appel synchrone de dossier-service : le rendez-vous confirmé est retrouvé
+        assertThat(rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-sami").getId())
+                .isEqualTo(rdv.getId());
+
+        // Aucun rendez-vous avec un autre médecin -> 404
+        assertThatThrownBy(() -> rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-autre"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Aucun rendez-vous confirmé");
+
+        // Une fois la consultation faite, le rendez-vous passe TERMINE : il ne peut plus servir
+        rendezvousService.traiterConsultationAjoutee("patient-2", "medecin-sami");
+        assertThatThrownBy(() -> rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-sami"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
     void messageJsonCorrompuEstRedirigeVersDlqApresTentatives() throws Throwable {
         MessageListenerContainer container = listenerEndpointRegistry.getListenerContainers().stream()
                 .findFirst()

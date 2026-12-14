@@ -33,6 +33,9 @@ public class Consultation {
 
     private String diagnostic;
 
+    /** Rendez-vous (rendezvous-service) auquel cette consultation est associée. */
+    private Long rendezVousId;
+
     @Column(length = 2000)
     private String observations;
 

@@ -105,13 +105,16 @@ Comptes Keycloak correspondants (mot de passe de **tous** : `Medivault2026!`, d�
 
    Sans clé, le mode 1 (Mailpit) reste actif. Si le service d'e-mail refuse un envoi, la demande retombe sur Keycloak / Mailpit au lieu de se perdre.
 
-### Mot de passe oublié par WhatsApp (Twilio, sandbox gratuit)
+### Mot de passe oublié par WhatsApp (WAHA, gratuit, dans Docker)
 
-`POST /api/auth/mot-de-passe-oublie` accepte `{ "email": "...", "canal": "WHATSAPP" }` (`EMAIL` par défaut). Le lien à usage unique est envoyé au **téléphone du compte** (8 chiffres = numéro tunisien, `+216` ajouté). Sans WhatsApp configuré, sans numéro ou si Twilio refuse : repli sur l'e-mail.
+`POST /api/auth/mot-de-passe-oublie` accepte `{ "email": "...", "canal": "WHATSAPP" }` (`EMAIL` par défaut). Le lien à usage unique est envoyé au **téléphone du compte** (8 chiffres = numéro tunisien, `+216` ajouté). Sans WhatsApp configuré, sans numéro ou si WAHA refuse : repli sur l'e-mail.
+
+WAHA (WhatsApp HTTP API, https://waha.devlike.pro) tourne sur le PC dans le conteneur `waha` (port 3000) : pas de compte, pas d'abonnement. Il envoie les messages depuis un vrai numéro WhatsApp, relié une fois par QR code.
 
 Mise en route :
-1. Compte gratuit sur https://www.twilio.com, puis *Messaging → Try it out → Send a WhatsApp message* (sandbox).
-2. Depuis ton téléphone, envoie le message `join <mot-du-sandbox>` au numéro WhatsApp du sandbox (+1 415 523 8886). La session dure 72 h, puis renvoie `join`.
-3. Dans `secrets.properties` : `medivault.whatsapp.account-sid` (commence par `AC`) et `medivault.whatsapp.auth-token` (page d'accueil de la console Twilio). Relance le service.
+1. À la racine du projet, crée un fichier `.env` (ignoré par Git) avec une clé que tu choisis : `WAHA_API_KEY=une-cle-a-toi`.
+2. `docker compose --profile app --profile whatsapp up -d` : WAHA démarre avec le reste (le premier lancement télécharge son image). Sans `--profile whatsapp`, WAHA n'est pas lancé et le lien part par e-mail.
+3. Une seule fois : ouvre http://localhost:3000/dashboard (utilisateur `admin`, mot de passe = ta clé), puis dans WhatsApp sur le téléphone : *Appareils connectés → Connecter un appareil* et scanne le QR code de la session `default`. La connexion est gardée (volume `waha-sessions`).
+4. Lancé hors Docker (IntelliJ / mvn), le user-service lit la clé dans `secrets.properties` : `medivault.whatsapp.api-key=` (même valeur).
 
-Le sandbox n'envoie qu'aux numéros qui ont fait `join`. Si le service d'e-mail refuse l'envoi, l'erreur est écrite dans les logs du user-service ; l'appelant reçoit toujours la même réponse 202.
+Les messages partent du numéro relié (mieux : un numéro de test, pas ton numéro perso). L'appelant reçoit toujours la même réponse 202 ; en cas d'échec, l'erreur est écrite dans les logs du user-service.

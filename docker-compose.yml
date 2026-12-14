@@ -19,6 +19,7 @@
 #                  console web                                               -> http://localhost:15672 (guest / guest)
 #   keycloak       realm medivault (5 rôles, comptes de démo)                -> http://localhost:8180 (admin / admin)
 #   mailpit        e-mails de test (mot de passe oublié)                     -> http://localhost:8025
+#   waha           WhatsApp (profil « whatsapp », mot de passe oublié)        -> http://localhost:3000/dashboard
 #
 #   Profil app :   eureka 8761 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
 #                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087
@@ -154,6 +155,9 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/user_db
       MEDIVAULT_KEYCLOAK_SERVERURL: http://keycloak:8080
       MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
+      # « mot de passe oublié » par WhatsApp : conteneur « waha ». Sans WAHA_API_KEY (fichier .env) : e-mail seulement
+      MEDIVAULT_WHATSAPP_API_URL: http://waha:3000
+      MEDIVAULT_WHATSAPP_API_KEY: ${WAHA_API_KEY:-}
 
   dossier-service:
     <<: *microservice
@@ -250,6 +254,27 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
       JAVA_OPTS: "-Xmx320m -XX:+UseSerialGC"
 
+  # WhatsApp HTTP API (WAHA, gratuit) : envoie le lien « mot de passe oublié » sur WhatsApp.
+  # Profil à part (image lourde à télécharger) : sans lui, le « mot de passe oublié » passe par e-mail. Pour l'activer :
+  #   docker compose --profile app --profile whatsapp up -d
+  # La clé WAHA_API_KEY est lue dans le fichier .env à la racine (ignoré par Git) ; le user-service reçoit la même.
+  # Une seule fois : http://localhost:3000/dashboard, scanner le QR code avec WhatsApp (Appareils connectés).
+  # La connexion est gardée dans le volume waha-sessions : pas besoin de rescanner aux lancements suivants.
+  waha:
+    profiles: ["whatsapp"]
+    image: devlikeapro/waha:latest
+    restart: on-failure
+    ports:
+      - "3000:3000"
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY:-}
+      # la session « default » démarre toute seule au lancement
+      WHATSAPP_START_SESSION: default
+    volumes:
+      - waha-sessions:/app/.sessions
+
   frontend:
     profiles: ["app"]
     build: ./Frontend/medivault-frontend
@@ -267,3 +292,4 @@ volumes:
   soin-domicile-data:
   analyse-data:
   rendezvous-data:
+  waha-sessions:

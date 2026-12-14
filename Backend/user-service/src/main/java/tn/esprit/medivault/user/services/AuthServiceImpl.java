@@ -56,12 +56,12 @@ public class AuthServiceImpl implements IAuthService {
     private final WhatsAppApiClient whatsApp;
 
     /** Page où Keycloak renvoie la personne après avoir changé son mot de passe (flux Keycloak / Mailpit). */
-    @Value("${medivault.auth.reset-redirect-uri:http://localhost:4301/login}")
+    @Value("${medivault.auth.reset-redirect-uri:http://localhost:4200/login}")
     private String urlRetourApresReinitialisation;
 
     /** Page du front qui reçoit le lien envoyé par e-mail (flux par API d'e-mail) : <url>?token=... */
-    @Value("${medivault.auth.reset-front-url:http://localhost:4301/reinitialiser-mot-de-passe}")
-    private String urlPageReinitialisation = "http://localhost:4301/reinitialiser-mot-de-passe";
+    @Value("${medivault.auth.reset-front-url:http://localhost:4200/reinitialiser-mot-de-passe}")
+    private String urlPageReinitialisation = "http://localhost:4200/reinitialiser-mot-de-passe";
 
     @Value("${medivault.auth.reset-minutes:30}")
     private long dureeLienMinutes = 30;

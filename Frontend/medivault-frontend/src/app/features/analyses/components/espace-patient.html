@@ -1,0 +1,97 @@
+<!-- Chiffres du patient -->
+<section class="mt-4 grid gap-4 sm:grid-cols-3">
+  <button type="button" class="card card-hover enter flex items-center gap-4 p-5 text-left" (click)="filtre.set('resultats')">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><mv-icon name="check" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ disponibles().length }}</p><p class="mt-1 text-sm text-ink-500">Résultats disponibles</p></div>
+  </button>
+  <button type="button" class="card card-hover enter flex items-center gap-4 p-5 text-left [animation-delay:70ms]" (click)="filtre.set('encours')">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-600"><mv-icon name="clock" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ enCours().length }}</p><p class="mt-1 text-sm text-ink-500">Analyses en attente de résultat</p></div>
+  </button>
+  <div class="card enter flex items-center gap-4 p-5 [animation-delay:140ms]">
+    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl {{ horsNormes() ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600' }}"><mv-icon name="activity" [size]="22" /></div>
+    <div><p class="font-display text-4xl leading-none text-ink-900">{{ horsNormes() }}</p><p class="mt-1 text-sm text-ink-500">Valeurs hors normes</p></div>
+  </div>
+</section>
+
+@if (erreur(); as e) {
+  <p class="card mt-4 flex items-start gap-3 p-4 text-sm text-red-700" role="alert"><mv-icon name="alert" [size]="18" class="mt-0.5 shrink-0" /> {{ e.titre }} : {{ e.detail }}</p>
+}
+
+<section class="card enter mt-4 overflow-hidden [animation-delay:200ms]">
+  <div class="flex flex-col gap-4 border-b border-ink-100 p-5 lg:flex-row lg:items-center">
+    <div class="mr-auto">
+      <h3 class="text-lg font-bold text-ink-900">Mes résultats d'analyses</h3>
+      <p class="text-sm text-ink-400">Demandées par votre médecin, réalisées au laboratoire de votre rendez-vous.</p>
+    </div>
+    <div class="flex flex-wrap gap-1.5 rounded-full bg-ink-50 p-1">
+      <button type="button" (click)="filtre.set('toutes')" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ filtre() === 'toutes' ? 'bg-white text-ink-900 shadow' : 'text-ink-500 hover:text-ink-900' }}">Toutes ({{ analyses().length }})</button>
+      <button type="button" (click)="filtre.set('resultats')" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ filtre() === 'resultats' ? 'bg-white text-ink-900 shadow' : 'text-ink-500 hover:text-ink-900' }}">Résultats ({{ disponibles().length }})</button>
+      <button type="button" (click)="filtre.set('encours')" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ filtre() === 'encours' ? 'bg-white text-ink-900 shadow' : 'text-ink-500 hover:text-ink-900' }}">En cours ({{ enCours().length }})</button>
+    </div>
+    <button class="btn btn-soft px-4 py-2 text-sm" type="button" (click)="charger()"><mv-icon name="refresh" [size]="15" /> Actualiser</button>
+  </div>
+
+  @if (chargement()) {
+    <p class="p-8 text-center text-sm text-ink-400">Chargement de vos analyses…</p>
+  } @else if (affichees().length === 0) {
+    <div class="p-10 text-center">
+      <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink-50 text-ink-400"><mv-icon name="flask" [size]="24" /></div>
+      <p class="mt-3 font-semibold text-ink-900">Aucune analyse ici</p>
+      <p class="mt-1 text-sm text-ink-400">Vos analyses apparaissent dès que votre médecin en demande une en consultation.</p>
+    </div>
+  } @else {
+    <div class="grid gap-4 p-5 lg:grid-cols-2">
+      @for (a of affichees(); track a.id) {
+        <article class="rounded-2xl border border-ink-100 p-5">
+          <div class="flex flex-wrap items-start gap-3">
+            <div class="mr-auto">
+              <p class="font-mono text-xs text-ink-400">Analyse n°{{ a.id }} · demandée le {{ a.dateDemande | date: 'dd/MM/yyyy' }}</p>
+              <h4 class="mt-1 text-base font-bold text-ink-900">{{ a.typeAnalyse }}</h4>
+              <p class="text-sm text-ink-500">Prescrite par {{ a.medecinId }}</p>
+            </div>
+            <span class="chip {{ statuts[a.statut].classe }} px-3 py-1 text-xs font-bold"><mv-icon [name]="statuts[a.statut].icone" [size]="13" /> {{ statuts[a.statut].libelle }}</span>
+          </div>
+
+          @switch (a.statut) {
+            @case ('EN_ATTENTE') {
+              <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+                <mv-icon name="calendar" [size]="16" /> Prenez rendez-vous dans un laboratoire pour réaliser cette analyse.
+                <a routerLink="/app/rendez-vous" class="ml-auto font-semibold underline">Réserver</a>
+              </div>
+            }
+            @case ('EN_COURS') {
+              <p class="mt-4 flex items-center gap-2 rounded-xl bg-aqua-50 p-3 text-sm text-aqua-800">
+                <mv-icon name="flask" [size]="16" /> Au laboratoire {{ nomCourt(a.laboratoireId) }} : le résultat sera publié ici dès sa saisie.
+              </p>
+            }
+            @default {
+              <ul class="mt-4 space-y-3">
+                @for (r of a.resultats; track r.id) {
+                  <li class="rounded-xl bg-ink-50/70 p-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="mr-auto text-sm font-semibold text-ink-900">{{ r.parametre }}</p>
+                      <p class="font-display text-lg text-ink-900">{{ r.valeur }} <span class="text-sm text-ink-400">{{ r.unite }}</span></p>
+                      <span class="chip {{ interpretations[r.interpretation].classe }} px-2.5 py-0.5 text-xs font-bold">{{ interpretations[r.interpretation].libelle }}</span>
+                    </div>
+                    @if (positionJauge(r); as p) {
+                      <div class="relative mt-2 h-2 rounded-full bg-gradient-to-r from-sky-200 via-emerald-200 to-rose-200">
+                        <div class="absolute inset-y-0 left-1/3 w-1/3 rounded-full border-x-2 border-white/80"></div>
+                        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow {{ interpretations[r.interpretation].barre }}" [style.left.%]="p"></span>
+                      </div>
+                    }
+                    <p class="mt-1.5 text-xs text-ink-400">Valeurs de référence : {{ r.valeurReference }} {{ r.unite }}</p>
+                  </li>
+                }
+              </ul>
+              <p class="mt-3 text-xs text-ink-400">
+                Résultat publié par {{ nomCourt(a.laboratoireId) }} le {{ a.dateResultat | date: 'dd/MM/yyyy' }} à {{ a.dateResultat | date: 'HH:mm' }}
+                @if (anomalies(a); as n) { · <b class="text-rose-700">{{ n }} valeur(s) hors normes : parlez-en à votre médecin</b> }
+              </p>
+            }
+          }
+        </article>
+      }
+    </div>
+  }
+</section>

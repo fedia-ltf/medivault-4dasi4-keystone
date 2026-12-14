@@ -36,6 +36,11 @@ export class SoinService {
     return this.http.get<WhatsAppMessage>(`${this.url}/${id}/whatsapp`);
   }
 
+  /** Fiche de soin PDF de la visite (celle envoyée à l'infirmier sur WhatsApp). */
+  fiche(id: number): Observable<Blob> {
+    return this.http.get(`${this.url}/${id}/fiche`, { responseType: 'blob' });
+  }
+
   /** Le pharmacien accepte et affecte un infirmier. */
   accepter(id: number, r: AcceptationRequest): Observable<Visite> {
     return this.http.patch<Visite>(`${this.url}/${id}/accepter`, r);

@@ -51,6 +51,7 @@ public class DonneesDemo implements CommandLineRunner {
 
         Utilisateur ahmed = Utilisateur.builder().id("patient-ahmed").nom("Ben Ali").prenom("Ahmed")
                 .email("ahmed.benali@medivault.tn").telephone("+216 20 111 222").role(Role.PATIENT)
+                .adresse("8 rue Ibn Khaldoun, Ariana").ville("Ariana")
                 .actif(true).dateCreation(maintenant).build();
 
         Utilisateur admin = Utilisateur.builder().id("admin").nom("Admin").prenom("MediVault")

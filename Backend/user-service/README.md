@@ -105,16 +105,17 @@ Comptes Keycloak correspondants (mot de passe de **tous** : `Medivault2026!`, d�
 
    Sans clé, le mode 1 (Mailpit) reste actif. Si le service d'e-mail refuse un envoi, la demande retombe sur Keycloak / Mailpit au lieu de se perdre.
 
-### Mot de passe oublié par WhatsApp (WAHA, gratuit, dans Docker)
+### Mot de passe oublié par WhatsApp (OpenWA, gratuit, dans Docker)
 
-`POST /api/auth/mot-de-passe-oublie` accepte `{ "email": "...", "canal": "WHATSAPP" }` (`EMAIL` par défaut). Le lien à usage unique est envoyé au **téléphone du compte** (8 chiffres = numéro tunisien, `+216` ajouté). Sans WhatsApp configuré, sans numéro ou si WAHA refuse : repli sur l'e-mail.
+`POST /api/auth/mot-de-passe-oublie` accepte `{ "email": "...", "canal": "WHATSAPP" }` (`EMAIL` par défaut). Le lien à usage unique est envoyé au **téléphone du compte** (8 chiffres = numéro tunisien, `+216` ajouté). Sans WhatsApp configuré, sans numéro ou si OpenWA refuse : repli sur l'e-mail.
 
-WAHA (WhatsApp HTTP API, https://waha.devlike.pro) tourne sur le PC dans le conteneur `waha` (port 3000) : pas de compte, pas d'abonnement. Il envoie les messages depuis un vrai numéro WhatsApp, relié une fois par QR code.
+La passerelle est **OpenWA** (https://github.com/rmyndharis/OpenWA), la même que soin-domicile-service : conteneur `medivault-openwa` (port 2785), un seul numéro WhatsApp relié pour tout MediVault.
 
 Mise en route :
-1. À la racine du projet, crée un fichier `.env` (ignoré par Git) avec une clé que tu choisis : `WAHA_API_KEY=une-cle-a-toi`.
-2. `docker compose --profile app --profile whatsapp up -d` : WAHA démarre avec le reste (le premier lancement télécharge son image). Sans `--profile whatsapp`, WAHA n'est pas lancé et le lien part par e-mail.
-3. Une seule fois : ouvre http://localhost:3000/dashboard (utilisateur `admin`, mot de passe = ta clé), puis dans WhatsApp sur le téléphone : *Appareils connectés → Connecter un appareil* et scanne le QR code de la session `default`. La connexion est gardée (volume `waha-sessions`).
-4. Lancé hors Docker (IntelliJ / mvn), le user-service lit la clé dans `secrets.properties` : `medivault.whatsapp.api-key=` (même valeur).
+1. `docker compose --profile app up -d` (OpenWA démarre avec le reste ; le premier lancement télécharge son image).
+2. Clé d'API : `docker exec medivault-openwa cat /app/data/.api-key`.
+3. Sur http://localhost:2785 : créer / ouvrir la session, scanner le QR code avec WhatsApp (*Appareils connectés*), noter l'identifiant de la session.
+4. Dans le fichier `.env` à la racine (ignoré par Git) : `OPENWA_API_KEY=...` et `OPENWA_SESSION=...`, puis `docker compose --profile app up -d` (user-service et soin-domicile-service les reçoivent).
+5. Hors Docker (IntelliJ / mvn) : mêmes valeurs dans `secrets.properties` (`medivault.whatsapp.openwa.api-key` / `.session`).
 
-Les messages partent du numéro relié (mieux : un numéro de test, pas ton numéro perso). L'appelant reçoit toujours la même réponse 202 ; en cas d'échec, l'erreur est écrite dans les logs du user-service.
+L'appelant reçoit toujours la même réponse 202 ; en cas d'échec, l'erreur est écrite dans les logs du user-service.

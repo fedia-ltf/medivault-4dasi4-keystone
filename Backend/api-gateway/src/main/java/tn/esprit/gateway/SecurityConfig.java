@@ -7,7 +7,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
+import reactor.core.publisher.Mono;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -39,8 +43,28 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(ROUTES_PUBLIQUES).permitAll()
                         .anyExchange().authenticated())
-                .oauth2ResourceServer(serveur -> serveur.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(serveur -> serveur
+                        .bearerTokenConverter(convertisseurTokenCompatibleSse())
+                        .jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    /**
+     * Lit le jeton Bearer depuis l'en-tête Authorization, ou en secours depuis ?access_token=...
+     * uniquement pour le flux SSE /api/notifications/stream/** (utile pour EventSource natif).
+     */
+    private ServerAuthenticationConverter convertisseurTokenCompatibleSse() {
+        ServerBearerTokenAuthenticationConverter defaut = new ServerBearerTokenAuthenticationConverter();
+        return exchange -> defaut.convert(exchange).switchIfEmpty(Mono.defer(() -> {
+            String chemin = exchange.getRequest().getURI().getPath();
+            if (chemin != null && chemin.startsWith("/api/notifications/stream/")) {
+                String token = exchange.getRequest().getQueryParams().getFirst("access_token");
+                if (token != null && !token.isBlank()) {
+                    return Mono.just(new BearerTokenAuthenticationToken(token));
+                }
+            }
+            return Mono.empty();
+        }));
     }
 
     // CORS géré ICI seulement (aucun @CrossOrigin dans les services) : même les réponses 401 portent l'en-tête,

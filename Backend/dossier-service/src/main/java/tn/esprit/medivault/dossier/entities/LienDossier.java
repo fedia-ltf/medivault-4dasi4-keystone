@@ -35,6 +35,13 @@ public class LienDossier {
 
     private String libelle;
 
+    /** Pour un lien ORDONNANCE : id de l'ordonnance dans ordonnance-service (referenceId garde son code). */
+    @Column(name = "ordonnance_id")
+    private Long ordonnanceId;
+
+    /** Pour un lien ORDONNANCE : dernier statut connu (VALIDEE, PARTIELLEMENT_DELIVREE, DELIVREE…). */
+    private String statut;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "dossier_id")
     private Dossier dossier;

@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import tn.esprit.medivault.rendezvous.enums.StatutRdv;
 
+import java.time.LocalDateTime;
+
 /**
  * Rendez-vous pris par un patient sur un créneau donné.
  * patientId est l'identifiant String MongoDB de user-service (pas de clé étrangère).
@@ -33,7 +35,7 @@ public class RendezVous {
     private String description;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 40)
     private StatutRdv statut;
 
     /**
@@ -46,11 +48,37 @@ public class RendezVous {
     @JoinColumn(name = "creneau_id", nullable = false, unique = true)
     private Creneau creneau;
 
+    /** Indisponibilité ayant déclenché le passage à A_REPROGRAMMER. */
+    @Column(name = "indisponibilite_id")
+    private Long indisponibiliteId;
+
+    /** Traçabilité : identifiant du RDV d'origine si ce RDV résulte d'une reprogrammation. */
+    @Column(name = "reprogramme_depuis_id")
+    private Long reprogrammeDepuisId;
+
+    /** Traçabilité : identifiant du nouveau RDV confirmé après reprogrammation. */
+    @Column(name = "nouveau_rendez_vous_id")
+    private Long nouveauRendezVousId;
+
+    /** True si le patient a refusé les propositions alternatives sans annuler le RDV. */
+    @Column(name = "reprogrammation_refusee", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean reprogrammationRefusee = false;
+
+    @Column(name = "date_reprogrammation")
+    private LocalDateTime dateReprogrammation;
+
     public void annuler() {
         this.statut = StatutRdv.ANNULE;
     }
 
     public void terminer() {
         this.statut = StatutRdv.TERMINE;
+    }
+
+    public void marquerAReprogrammer(Long indispoId) {
+        this.statut = StatutRdv.A_REPROGRAMMER;
+        this.indisponibiliteId = indispoId;
+        this.reprogrammationRefusee = false;
     }
 }

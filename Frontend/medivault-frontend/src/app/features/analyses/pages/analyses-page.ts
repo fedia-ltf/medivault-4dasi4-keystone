@@ -1,14 +1,18 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../../shared/icon';
+import { AuthService } from '../../../core/auth.service';
 import { AnalysesScene } from '../components/analyses-scene';
+import { EspaceLaboratoire } from '../components/espace-laboratoire';
+import { EspacePatientAnalyses } from '../components/espace-patient';
+import { EspaceMedecinAnalyses } from '../components/espace-medecin';
 
-// Page principale du module Analyses (analyse-service).
-// Tout ce qui concerne cette page (bandeau, animation, écrans) reste dans ce dossier.
+// Page principale du module Analyses (analyse-service, port 8086) :
+// le rôle du compte connecté choisit l'espace affiché (laboratoire, patient ou médecin).
 @Component({
   selector: 'mv-analyses-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, AnalysesScene],
+  imports: [RouterLink, Icon, AnalysesScene, EspaceLaboratoire, EspacePatientAnalyses, EspaceMedecinAnalyses],
   template: `
     <section class="enter relative overflow-hidden rounded-[2rem] aurora-dark grain p-8 text-white sm:p-12">
       <div class="absolute inset-0 grid-lines"></div>
@@ -19,26 +23,25 @@ import { AnalysesScene } from '../components/analyses-scene';
         <div class="grid h-14 w-14 place-items-center rounded-2xl bg-aqua-400 text-ink-950">
           <mv-icon name="flask" [size]="26" />
         </div>
-        <p class="mt-6 font-mono text-xs text-aqua-300">analyse-service</p>
-        <h2 class="mt-2 font-display text-6xl leading-none">Analyses</h2>
-        <p class="mt-4 text-lg text-white/60">Demandes d'analyses, saisie des résultats par le laborantin et diffusion au dossier.</p>
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <span class="chip bg-amber-400/15 px-3 py-1.5 text-amber-300">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300"></span> En cours de développement
-          </span>
-        </div>
+        <p class="mt-6 font-mono text-xs text-aqua-300">analyse-service · Port 8086</p>
+        <h2 class="mt-2 font-display text-5xl leading-none sm:text-6xl">Analyses</h2>
+        <p class="mt-4 text-base text-white/60 sm:text-lg">{{ intro() }}</p>
+        @if (espace()) {
+          <span class="chip mt-6 bg-aqua-400/15 px-3 py-1.5 text-aqua-300"><mv-icon [name]="espace()!.icone" [size]="14" /> {{ espace()!.libelle }}</span>
+        }
       </div>
     </section>
 
-    <section class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      @for (f of fonctions; track f; let i = $index) {
-        <article class="card card-hover enter p-5" [style.animation-delay.ms]="120 + i * 80">
-          <p class="font-mono text-xs text-ink-300">0{{ i + 1 }}</p>
-          <p class="mt-3 font-semibold text-ink-900">{{ f }}</p>
-          <p class="mt-1 text-sm text-ink-400">Prévu</p>
-        </article>
+    @switch (auth.role()) {
+      @case ('LABORANTIN') { <mv-espace-laboratoire /> }
+      @case ('PATIENT') { <mv-espace-patient-analyses /> }
+      @case ('MEDECIN') { <mv-espace-medecin-analyses /> }
+      @default {
+        <p class="card mt-4 p-6 text-sm text-ink-500">
+          Connectez-vous en tant que <b>laboratoire</b>, <b>patient</b> ou <b>médecin</b> pour utiliser le module Analyses.
+        </p>
       }
-    </section>
+    }
 
     <a routerLink="/app/dashboard" class="btn btn-soft mt-6 px-5 py-3 text-sm">
       <mv-icon name="chevron-left" [size]="16" /> Retour au tableau de bord
@@ -46,6 +49,23 @@ import { AnalysesScene } from '../components/analyses-scene';
   `
 })
 export class AnalysesPage {
-  // Fonctions prévues pour ce module : à remplacer par les vrais écrans
-  protected readonly fonctions = ['Analyses à traiter', 'Saisie des résultats', 'Mes résultats (patient)', 'Événement ResultatDisponible'];
+  protected readonly auth = inject(AuthService);
+
+  protected readonly espace = computed(() => {
+    switch (this.auth.role()) {
+      case 'LABORANTIN': return { libelle: 'Espace laboratoire', icone: 'flask' };
+      case 'PATIENT': return { libelle: 'Espace patient', icone: 'user' };
+      case 'MEDECIN': return { libelle: 'Espace médecin', icone: 'stethoscope' };
+      default: return null;
+    }
+  });
+
+  protected readonly intro = computed(() => {
+    switch (this.auth.role()) {
+      case 'LABORANTIN': return 'Analyses confiées à votre laboratoire et saisie des résultats, vérifiés auprès de user-service et du dossier patient.';
+      case 'PATIENT': return 'Vos analyses et leurs résultats, avec leur interprétation par rapport aux valeurs de référence.';
+      case 'MEDECIN': return 'Les analyses demandées en consultation : rendez-vous au laboratoire, suivi et résultats.';
+      default: return 'Demandes d\'analyses, saisie des résultats par le laboratoire et diffusion au dossier.';
+    }
+  });
 }

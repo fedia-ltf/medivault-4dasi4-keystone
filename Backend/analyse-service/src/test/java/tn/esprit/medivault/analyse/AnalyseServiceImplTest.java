@@ -9,13 +9,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.medivault.analyse.client.DossierClient;
+import tn.esprit.medivault.analyse.client.UserClient;
 import tn.esprit.medivault.analyse.dto.AccesResponse;
 import tn.esprit.medivault.analyse.dto.AnalyseResponse;
 import tn.esprit.medivault.analyse.dto.LigneResultatRequest;
 import tn.esprit.medivault.analyse.dto.ResultatRequest;
+import tn.esprit.medivault.analyse.dto.UtilisateurResponse;
 import tn.esprit.medivault.analyse.entity.Analyse;
 import tn.esprit.medivault.analyse.enums.Interpretation;
 import tn.esprit.medivault.analyse.enums.StatutAnalyse;
+import tn.esprit.medivault.analyse.event.AnalyseAffecteeEvent;
 import tn.esprit.medivault.analyse.event.ConsultationAjouteeEvent;
 import tn.esprit.medivault.analyse.event.RendezVousAnnuleEvent;
 import tn.esprit.medivault.analyse.event.RendezVousConfirmeEvent;
@@ -47,6 +50,8 @@ class AnalyseServiceImplTest {
     @Mock
     private DossierClient dossierClient;
     @Mock
+    private UserClient userClient;
+    @Mock
     private AnalyseEventPublisher publisher;
     @InjectMocks
     private AnalyseServiceImpl service;
@@ -57,6 +62,12 @@ class AnalyseServiceImplTest {
                 .dateDemande(LocalDateTime.now()).build();
     }
 
+    /** user-service : labo-biolab est un compte LABORANTIN actif. */
+    private void laboratoireActif() {
+        when(userClient.trouverUtilisateur("labo-biolab"))
+                .thenReturn(new UtilisateurResponse("labo-biolab", "BioLab", "LABORANTIN", true));
+    }
+
     private ResultatRequest glycemie(String laboratoireId, double valeur) {
         return new ResultatRequest(laboratoireId,
                 List.of(new LigneResultatRequest("Glycémie", valeur, "g/L", 0.70, 1.10)));
@@ -65,6 +76,7 @@ class AnalyseServiceImplTest {
     @Test
     void saisie_accesActif_terminee_interpretationEleve_publieResultatDisponible() {
         when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        laboratoireActif();
         when(dossierClient.verifierAcces("patient-ahmed", "labo-biolab"))
                 .thenReturn(new AccesResponse("patient-ahmed", "labo-biolab", true));
         when(repository.save(any(Analyse.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -88,6 +100,7 @@ class AnalyseServiceImplTest {
 
         assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-biolab", 1.0)))
                 .isInstanceOf(StatutInvalideException.class);
+        verify(userClient, never()).trouverUtilisateur(anyString());
         verify(dossierClient, never()).verifierAcces(anyString(), anyString());
     }
 
@@ -97,12 +110,14 @@ class AnalyseServiceImplTest {
 
         assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-autre", 1.0)))
                 .isInstanceOf(AccesRefuseException.class).hasMessageContaining("RG10");
+        verify(userClient, never()).trouverUtilisateur(anyString());
         verify(dossierClient, never()).verifierAcces(anyString(), anyString());
     }
 
     @Test
     void saisie_accesRetire_403_rienEnregistre() {
         when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        laboratoireActif();
         when(dossierClient.verifierAcces("patient-ahmed", "labo-biolab"))
                 .thenReturn(new AccesResponse("patient-ahmed", "labo-biolab", false));
 
@@ -115,11 +130,47 @@ class AnalyseServiceImplTest {
     @Test
     void saisie_dossierIndisponible_503() {
         when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        laboratoireActif();
         when(dossierClient.verifierAcces("patient-ahmed", "labo-biolab"))
                 .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "dossier-service indisponible"));
 
         assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-biolab", 1.0)))
                 .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void saisie_compteNonLaborantin_403_sansAppelDossier() {
+        when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        when(userClient.trouverUtilisateur("labo-biolab"))
+                .thenReturn(new UtilisateurResponse("labo-biolab", "BioLab", "PHARMACIEN", true));
+
+        assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-biolab", 1.0)))
+                .isInstanceOf(AccesRefuseException.class).hasMessageContaining("LABORANTIN");
+        verify(dossierClient, never()).verifierAcces(anyString(), anyString());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void saisie_compteLaboratoireDesactive_403() {
+        when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        when(userClient.trouverUtilisateur("labo-biolab"))
+                .thenReturn(new UtilisateurResponse("labo-biolab", "BioLab", "LABORANTIN", false));
+
+        assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-biolab", 1.0)))
+                .isInstanceOf(AccesRefuseException.class).hasMessageContaining("désactivé");
+        verify(dossierClient, never()).verifierAcces(anyString(), anyString());
+    }
+
+    @Test
+    void saisie_userServiceIndisponible_503() {
+        when(repository.findById(1L)).thenReturn(Optional.of(analyse(StatutAnalyse.EN_COURS, "labo-biolab")));
+        when(userClient.trouverUtilisateur("labo-biolab"))
+                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "user-service indisponible"));
+
+        assertThatThrownBy(() -> service.saisirResultat(1L, glycemie("labo-biolab", 1.0)))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(dossierClient, never()).verifierAcces(anyString(), anyString());
         verify(repository, never()).save(any());
     }
 
@@ -146,6 +197,10 @@ class AnalyseServiceImplTest {
 
         assertThat(enAttente.getStatut()).isEqualTo(StatutAnalyse.EN_COURS);
         assertThat(enAttente.getLaboratoireId()).isEqualTo("labo-biolab");
+        ArgumentCaptor<AnalyseAffecteeEvent> event = ArgumentCaptor.forClass(AnalyseAffecteeEvent.class);
+        verify(publisher).publierAnalyseAffectee(event.capture());
+        assertThat(event.getValue().laboratoireId()).isEqualTo("labo-biolab");
+        assertThat(event.getValue().rendezVousId()).isEqualTo(7L);
     }
 
     @Test
@@ -154,6 +209,7 @@ class AnalyseServiceImplTest {
                 "MEDECIN", null, LocalDateTime.now()));
 
         verify(repository, never()).findById(any());
+        verify(publisher, never()).publierAnalyseAffectee(any());
     }
 
     @Test

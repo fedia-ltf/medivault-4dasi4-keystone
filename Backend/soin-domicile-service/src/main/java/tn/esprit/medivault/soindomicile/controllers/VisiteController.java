@@ -2,7 +2,9 @@ package tn.esprit.medivault.soindomicile.controllers;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -56,6 +58,15 @@ public class VisiteController {
     public Visite getById(@PathVariable Long id) { return service.getById(id); }
 
     /** Message WhatsApp pour l'infirmier affecté : texte + lien wa.me pré-rempli. */
+    /** Fiche de soin PDF : la même que celle envoyée à l'infirmier sur WhatsApp. */
+    @GetMapping(value = "/{id}/fiche", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> fiche(@PathVariable Long id) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"fiche-soin-" + id + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(service.fichePdf(id));
+    }
+
     @GetMapping("/{id}/whatsapp")
     public WhatsAppMessage whatsapp(@PathVariable Long id) { return service.messageWhatsApp(id); }
 

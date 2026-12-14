@@ -24,6 +24,21 @@ export interface Dossier {
   allergies: string[];
   antecedents: string;
   consultations: Consultation[];
+  /** Liens ajoutés par les événements (SOIN : soin-domicile-service, ORDONNANCE, ANALYSE…) */
+  liens?: LienDossier[];
+}
+
+/** Lien du dossier (LienDossierResponse de dossier-service) */
+export interface LienDossier {
+  id: number;
+  type: string;
+  referenceId: string;
+  date: string;
+  auteurId: string | null;
+  libelle: string;
+  /** Lien ORDONNANCE : id de l'ordonnance (ordonnance-service) et dernier statut connu */
+  ordonnanceId?: number | null;
+  statut?: string | null;
 }
 
 /**

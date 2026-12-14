@@ -25,4 +25,9 @@ public class RendezVousResponse {
     private TypeProfessionnel typeProfessionnel;
     private LocalDateTime dateDebut;
     private LocalDateTime dateFin;
+    private Long indisponibiliteId;
+    private Long reprogrammeDepuisId;
+    private Long nouveauRendezVousId;
+    private boolean reprogrammationRefusee;
+    private LocalDateTime dateReprogrammation;
 }

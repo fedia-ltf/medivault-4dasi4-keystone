@@ -7,6 +7,7 @@ import { Logo } from '../../shared/logo';
 import { AuthService, ROLES } from '../../core/auth.service';
 import { MODULES } from '../../core/modules';
 import { LayoutService } from '../layout.service';
+import { NotificationService } from '../../core/notification.service';
 
 // Menu latéral commun à toutes les pages de l'espace connecté.
 // Les liens viennent de core/modules.ts : pas besoin de modifier ce fichier pour ajouter une page.
@@ -20,6 +21,7 @@ import { LayoutService } from '../layout.service';
 export class Sidebar {
   protected auth = inject(AuthService);
   protected layout = inject(LayoutService);
+  protected notif = inject(NotificationService);
   private router = inject(Router);
 
   protected roleLabel = computed(() => ROLES.find(r => r.value === this.auth.utilisateur()?.role)?.label ?? '');

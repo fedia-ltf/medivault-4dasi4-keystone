@@ -52,18 +52,10 @@ public class DossierEventListener {
     public void onOrdonnanceCreee(OrdonnanceCreee event) {
         log.info("Événement OrdonnanceCreee reçu : ordonnanceId={}, code={}, patientId={}, medecinId={}, dateEmission={}",
                 event.ordonnanceId(), event.code(), event.patientId(), event.medecinId(), event.dateEmission());
-        LocalDateTime date = event.dateEmission() != null ? event.dateEmission().atStartOfDay() : null;
-        String libelle = "Ordonnance " + event.code();
-        dossierService.ajouterLien(
-                event.patientId(),
-                TypeLien.ORDONNANCE,
-                event.code(),
-                date,
-                event.medecinId(),
-                libelle
-        );
-        log.info("Lien ORDONNANCE ajouté au dossier du patient {} pour le code {}",
-                event.patientId(), event.code());
+        // L'ordonnance n'entre dans le dossier médical que lorsque la pharmacie la valide ou la délivre
+        // (événement ordonnance.statut.modifie, voir onOrdonnanceStatutModifie).
+        log.info("Ordonnance {} en attente de validation par la pharmacie : pas encore ajoutée au dossier du patient {}",
+                event.code(), event.patientId());
     }
 
     @RabbitListener(queues = RabbitConfig.QUEUE_RESULTAT_DISPONIBLE)
@@ -98,5 +90,29 @@ public class DossierEventListener {
         );
         log.info("Lien SOIN ajouté au dossier du patient {} pour la visite {}",
                 event.patientId(), event.visiteId());
+    }
+
+    /** La pharmacie a validé ou délivré l'ordonnance : elle est ajoutée au dossier médical du patient (ou mise à jour) avec son statut. */
+    @RabbitListener(queues = RabbitConfig.QUEUE_ORDONNANCE_STATUT)
+    public void onOrdonnanceStatutModifie(OrdonnanceStatutModifie event) {
+        log.info("Événement OrdonnanceStatutModifie reçu : ordonnanceId={}, code={}, patientId={}, statut={}",
+                event.ordonnanceId(), event.code(), event.patientId(), event.statut());
+        if (event.patientId() == null || event.code() == null) {
+            log.warn("OrdonnanceStatutModifie ignoré : patient ou code absent");
+            return;
+        }
+        LocalDateTime date = event.date() != null ? event.date() : LocalDateTime.now();
+        dossierService.enregistrerOrdonnance(event.patientId(), versLong(event.ordonnanceId()), event.code(),
+                date, event.medecinId(), event.statut(), true);
+        log.info("Ordonnance {} du patient {} : statut {} enregistré dans le dossier",
+                event.code(), event.patientId(), event.statut());
+    }
+
+    private static Long versLong(String valeur) {
+        try {
+            return valeur == null ? null : Long.valueOf(valeur.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

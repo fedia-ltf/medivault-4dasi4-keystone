@@ -109,4 +109,27 @@ class UtilisateurServiceImplTest {
 
         assertThatThrownBy(() -> service.creer(pharmacien)).isInstanceOf(DonneesInvalidesException.class);
     }
+
+    @Test
+    void changerAdresse_enregistreLAdresseDuDomicile() {
+        Utilisateur ahmed = Utilisateur.builder().id("u1").nom("Ben Ali").prenom("Ahmed").email("ahmed@test.tn")
+                .role(Role.PATIENT).build();
+        when(repository.findById("u1")).thenReturn(java.util.Optional.of(ahmed));
+        when(repository.save(any(Utilisateur.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UtilisateurResponse reponse = service.changerAdresse("u1", "  8 rue Ibn Khaldoun, Ariana ", "Ariana");
+
+        assertThat(reponse.adresse()).isEqualTo("8 rue Ibn Khaldoun, Ariana");
+        assertThat(reponse.ville()).isEqualTo("Ariana");
+    }
+
+    @Test
+    void creerPatient_avecAdresse_laRenvoie() {
+        when(repository.existsByEmailIgnoreCase("ahmed@test.tn")).thenReturn(false);
+        when(repository.save(any(Utilisateur.class))).thenAnswer(inv -> inv.getArgument(0));
+        UtilisateurRequest demande = new UtilisateurRequest("Ben Ali", "Ahmed", "ahmed@test.tn", null, "motdepasse",
+                Role.PATIENT, null, null, "8 rue Ibn Khaldoun", "Ariana", null, null, null);
+
+        assertThat(service.creer(demande).adresse()).isEqualTo("8 rue Ibn Khaldoun");
+    }
 }

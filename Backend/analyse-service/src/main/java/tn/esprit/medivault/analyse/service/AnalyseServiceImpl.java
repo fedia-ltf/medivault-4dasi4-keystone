@@ -5,13 +5,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.medivault.analyse.client.DossierClient;
+import tn.esprit.medivault.analyse.client.UserClient;
 import tn.esprit.medivault.analyse.dto.AccesResponse;
 import tn.esprit.medivault.analyse.dto.AnalyseResponse;
 import tn.esprit.medivault.analyse.dto.LigneResultatRequest;
 import tn.esprit.medivault.analyse.dto.ResultatRequest;
+import tn.esprit.medivault.analyse.dto.UtilisateurResponse;
 import tn.esprit.medivault.analyse.entity.Analyse;
 import tn.esprit.medivault.analyse.entity.ResultatAnalyse;
 import tn.esprit.medivault.analyse.enums.StatutAnalyse;
+import tn.esprit.medivault.analyse.event.AnalyseAffecteeEvent;
 import tn.esprit.medivault.analyse.event.ConsultationAjouteeEvent;
 import tn.esprit.medivault.analyse.event.RendezVousAnnuleEvent;
 import tn.esprit.medivault.analyse.event.RendezVousConfirmeEvent;
@@ -37,6 +40,7 @@ public class AnalyseServiceImpl implements IAnalyseService {
 
     private final AnalyseRepository analyseRepository;
     private final DossierClient dossierClient;
+    private final UserClient userClient;
     private final AnalyseEventPublisher eventPublisher;
 
     // ---------- API REST ----------
@@ -73,7 +77,8 @@ public class AnalyseServiceImpl implements IAnalyseService {
     /**
      * Saisie du résultat par le laboratoire, dans cet ordre :
      * RG7 (EN_COURS, sinon 409) → RG10 (laboratoire affecté, sinon 403) →
-     * appel synchrone à dossier-service : justification d'accès toujours ACTIVE (sinon 403 ; dossier indisponible → 503)
+     * appel synchrone 1 à user-service : compte LABORANTIN et actif (sinon 403 ; user indisponible → 503) →
+     * appel synchrone 2 à dossier-service : justification d'accès toujours ACTIVE (sinon 403 ; dossier indisponible → 503)
      * → résultats enregistrés avec leur interprétation, analyse TERMINEE, publication de ResultatDisponible.
      */
     @Override
@@ -89,6 +94,8 @@ public class AnalyseServiceImpl implements IAnalyseService {
             throw new AccesRefuseException("RG10 : seul le laboratoire affecté par le rendez-vous ("
                     + analyse.getLaboratoireId() + ") peut saisir ce résultat");
         }
+
+        verifierCompteLaboratoire(request.laboratoireId());
 
         AccesResponse acces = dossierClient.verifierAcces(analyse.getPatientId(), request.laboratoireId());
         if (acces == null || !acces.autorise()) {
@@ -162,6 +169,9 @@ public class AnalyseServiceImpl implements IAnalyseService {
             analyse.setStatut(StatutAnalyse.EN_COURS);
             analyse.setLaboratoireId(event.professionnelId());
             log.info("Analyse {} EN_COURS, affectée au laboratoire {}", analyse.getId(), event.professionnelId());
+            eventPublisher.publierAnalyseAffectee(new AnalyseAffecteeEvent(analyse.getId(), analyse.getPatientId(),
+                    analyse.getMedecinId(), analyse.getLaboratoireId(), analyse.getTypeAnalyse(),
+                    event.rendezVousId(), event.date() != null ? event.date() : LocalDateTime.now()));
         }, () -> log.warn("RendezVousConfirme {} ignoré : analyse {} inconnue", event.rendezVousId(), event.analyseId()));
     }
 
@@ -183,6 +193,18 @@ public class AnalyseServiceImpl implements IAnalyseService {
             analyse.setLaboratoireId(null);
             log.info("Analyse {} repassée EN_ATTENTE (rendez-vous {} annulé)", analyse.getId(), event.rendezVousId());
         });
+    }
+
+    /** Seul un compte LABORANTIN actif dans user-service peut publier un résultat médical. */
+    private void verifierCompteLaboratoire(String laboratoireId) {
+        UtilisateurResponse compte = userClient.trouverUtilisateur(laboratoireId);
+        if (compte == null || !TYPE_LABORATOIRE.equals(compte.role())) {
+            throw new AccesRefuseException("Le compte " + laboratoireId + " n'est pas un laboratoire (LABORANTIN)");
+        }
+        if (!compte.actif()) {
+            throw new AccesRefuseException("Le compte du laboratoire " + laboratoireId
+                    + " est désactivé : saisie du résultat refusée");
+        }
     }
 
     private boolean estRendezVousLaboratoire(String typeProfessionnel, Long analyseId) {

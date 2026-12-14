@@ -5,7 +5,7 @@ import { RendezVousScene } from '../components/rendez-vous-scene';
 import { EspacePatientComponent } from '../components/espace-patient';
 import { EspaceMedecinComponent } from '../components/espace-medecin';
 import { EspaceLaborantinComponent } from '../components/espace-laborantin';
-import { RdvConfirmesComponent } from '../components/rdv-confirmes';
+import { EspaceAdminComponent } from '../components/espace-admin';
 import { AuthService } from '../../../core/auth.service';
 
 // Page principale du module Rendez-vous :
@@ -20,7 +20,7 @@ import { AuthService } from '../../../core/auth.service';
     EspacePatientComponent,
     EspaceMedecinComponent,
     EspaceLaborantinComponent,
-    RdvConfirmesComponent
+    EspaceAdminComponent
   ],
   template: `
     <!-- En-tête dynamique commun avec identification automatique -->
@@ -64,14 +64,8 @@ import { AuthService } from '../../../core/auth.service';
         <mv-espace-laborantin />
       }
       @case ('ADMIN') {
-        <!-- Vue superviseur / administration -->
-        <div class="space-y-6">
-          <div class="card p-6 bg-slate-50 border-slate-200">
-            <h3 class="font-display text-2xl text-ink-900">Supervision Administrateur · Flux des Rendez-vous</h3>
-            <p class="text-sm text-ink-500">Vue globale sur toutes les réservations et événements RabbitMQ du système.</p>
-          </div>
-          <mv-rdv-confirmes />
-        </div>
+        <!-- Espace complet Administrateur : supervision RDV + gestion des créneaux -->
+        <mv-espace-admin />
       }
       @default {
         <!-- Page de sécurité : Rôle absent, non autorisé ou inconnu -->

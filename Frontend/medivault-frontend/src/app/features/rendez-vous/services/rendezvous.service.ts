@@ -1,7 +1,22 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, of, tap, timeout } from 'rxjs';
-import { Creneau, CreneauRequest, RendezVous, RendezVousRequest } from '../models/rendezvous.model';
+import { Observable, catchError, map, of, tap, timeout } from 'rxjs';
+import { Creneau, CreneauRequest, ProfessionnelOption, RendezVous, RendezVousRequest } from '../models/rendezvous.model';
+
+interface UtilisateurApiDto {
+  id: string;
+  nom: string;
+  prenom: string;
+  role: string;
+  type?: string;
+  nomEtablissement?: string;
+  ville?: string;
+}
+
+const DEMO_PROFESSIONNELS: ProfessionnelOption[] = [
+  { id: 'medecin-karim', nom: 'Dr Karim Trabelsi', type: 'MEDECIN', etablissement: 'Cabinet Dr Karim Trabelsi', ville: 'Tunis' },
+  { id: 'labo-biolab', nom: 'Laboratoire BioLab', type: 'LABORANTIN', etablissement: 'Laboratoire BioLab', ville: 'Ariana' }
+];
 
 // Données de démonstration si l'API ne répond pas
 const DEMO_CRENEAUX: Creneau[] = [
@@ -186,6 +201,33 @@ export class RendezvousService {
       timeout(4000),
       tap(() => this.enLigne.set(true)),
       catchError(() => { this.demoRdv = this.demoRdv.filter(r => r.id !== id); return of(void 0); })
+    );
+  }
+
+  // ─── Annuaire utilisateurs (user-service) ───────────────
+  professionnelsRdv(): Observable<ProfessionnelOption[]> {
+    return this.http.get<UtilisateurApiDto[]>('/api/professionnels').pipe(
+      timeout(4000),
+      map(liste =>
+        liste
+          .filter(u => u.type === 'MEDECIN' || u.type === 'LABORANTIN')
+          .map(u => ({
+            id: u.id,
+            nom: u.nomEtablissement || `${u.type === 'MEDECIN' ? 'Dr ' : ''}${u.prenom} ${u.nom}`.trim(),
+            type: u.type as 'MEDECIN' | 'LABORANTIN',
+            etablissement: u.nomEtablissement,
+            ville: u.ville
+          }))
+      ),
+      catchError(() => of([...DEMO_PROFESSIONNELS]))
+    );
+  }
+
+  nomUtilisateur(id: string): Observable<string> {
+    return this.http.get<UtilisateurApiDto>(`/api/utilisateurs/${encodeURIComponent(id)}`).pipe(
+      timeout(3000),
+      map(u => u.nomEtablissement || `${u.role === 'MEDECIN' ? 'Dr ' : ''}${u.prenom} ${u.nom}`.trim() || id),
+      catchError(() => of(id))
     );
   }
 }

@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Le client WhatsApp (WAHA) face à un faux serveur local : on vérifie l'appel réellement envoyé.
+// Le client WhatsApp (OpenWA) face à un faux serveur local : on vérifie l'appel réellement envoyé.
 class WhatsAppApiClientTest {
 
     private HttpServer serveur;
@@ -28,7 +28,7 @@ class WhatsAppApiClientTest {
         serveur = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         serveur.createContext("/", ex -> {
             chemin.set(ex.getRequestMethod() + " " + ex.getRequestURI().getPath());
-            cle.set(ex.getRequestHeaders().getFirst("X-Api-Key"));
+            cle.set(ex.getRequestHeaders().getFirst("X-API-Key"));
             corps.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] reponse = "{}".getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/json");
@@ -45,24 +45,24 @@ class WhatsAppApiClientTest {
     }
 
     private WhatsAppApiClient client(String cleApi) {
-        return new WhatsAppApiClient(cleApi, "default", "http://127.0.0.1:" + serveur.getAddress().getPort());
+        return new WhatsAppApiClient(cleApi, "sess-1", "http://127.0.0.1:" + serveur.getAddress().getPort());
     }
 
     @Test
-    void inactifSansCle() {
+    void inactifSansCleOuSansSession() {
         assertThat(client("").isActif()).isFalse();
         assertThat(client("   ").isActif()).isFalse();
         assertThat(client("cle-test").isActif()).isTrue();
+        assertThat(new WhatsAppApiClient("cle-test", "", "http://localhost:2785").isActif()).isFalse();
     }
 
     @Test
     void envoyer_posteLeMessageAvecLaCleEtLeChatId() {
         client("cle-test").envoyer("+216 22 123 456", "Bonjour & merci");
 
-        assertThat(chemin.get()).isEqualTo("POST /api/sendText");
+        assertThat(chemin.get()).isEqualTo("POST /api/sessions/sess-1/messages/send-text");
         assertThat(cle.get()).isEqualTo("cle-test");
-        assertThat(corps.get()).contains("\"chatId\":\"21622123456@c.us\"").contains("\"session\":\"default\"")
-                .contains("\"text\":\"Bonjour & merci\"");
+        assertThat(corps.get()).contains("\"chatId\":\"21622123456@c.us\"").contains("\"text\":\"Bonjour & merci\"");
     }
 
     @Test

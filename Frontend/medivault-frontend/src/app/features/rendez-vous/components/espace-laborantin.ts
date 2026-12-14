@@ -4,6 +4,8 @@ import { Icon } from '../../../shared/icon';
 import { RendezvousService } from '../services/rendezvous.service';
 import { Creneau, CreneauRequest, RendezVous } from '../models/rendezvous.model';
 import { AuthService } from '../../../core/auth.service';
+import { WaitlistProComponent } from './waitlist-pro';
+import { GestionDisponibilitesComponent } from './gestion-disponibilites';
 
 // Espace professionnel dédié au rôle LABORANTIN
 // Permet au laboratoire de gérer ses créneaux de prélèvement :
@@ -15,7 +17,7 @@ import { AuthService } from '../../../core/auth.service';
 @Component({
   selector: 'mv-espace-laborantin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, WaitlistProComponent, GestionDisponibilitesComponent],
   template: `
     <div class="space-y-6">
 
@@ -352,6 +354,18 @@ import { AuthService } from '../../../core/auth.service';
           class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'agenda' ? 'bg-violet-50 text-violet-800 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
           📅 Mon Agenda de Prélèvement ({{ creneaux().length }})
         </button>
+        <button
+          type="button"
+          (click)="onglet.set('waitlist')"
+          class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'waitlist' ? 'bg-violet-50 text-violet-800 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+          ⏳ Liste d’attente
+        </button>
+        <button
+          type="button"
+          (click)="onglet.set('disponibilites')"
+          class="rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer {{ onglet() === 'disponibilites' ? 'bg-rose-50 text-rose-700 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+          🗓️ Gérer mes disponibilités
+        </button>
       </div>
 
       <!-- Onglet 1 : Rendez-vous d'analyses & Patients attendus -->
@@ -528,6 +542,17 @@ import { AuthService } from '../../../core/auth.service';
         </div>
       }
 
+      @if (onglet() === 'waitlist') {
+        <mv-waitlist-pro [professionnelId]="laboId()" />
+      }
+
+      @if (onglet() === 'disponibilites') {
+        <mv-gestion-disponibilites
+          [professionnelId]="laboId()"
+          typeProfessionnel="LABORANTIN"
+          (changement)="chargerTout()" />
+      }
+
     </div>
   `
 })
@@ -546,7 +571,7 @@ export class EspaceLaborantinComponent {
 
   protected messageSucces = signal<string | null>(null);
   protected messageErreur = signal<string | null>(null);
-  protected onglet = signal<'analyses' | 'agenda'>('analyses');
+  protected onglet = signal<'analyses' | 'agenda' | 'waitlist' | 'disponibilites'>('analyses');
 
   // Ajout
   protected afficherFormulaireAjout = signal(false);
@@ -615,6 +640,10 @@ export class EspaceLaborantinComponent {
       this.messageErreur.set("L'heure de fin doit être postérieure à l'heure de début.");
       return;
     }
+    if (debut < '14:00' && fin > '12:00') {
+      this.messageErreur.set('Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels).');
+      return;
+    }
 
     this.enSauvegarde.set(true);
     this.messageErreur.set(null);
@@ -677,6 +706,10 @@ export class EspaceLaborantinComponent {
 
     if (new Date(dateDebut) >= new Date(dateFin)) {
       this.messageErreur.set("L'heure de fin doit être postérieure à l'heure de début.");
+      return;
+    }
+    if (debut < '14:00' && fin > '12:00') {
+      this.messageErreur.set('Les créneaux entre 12h00 et 14h00 ne sont pas disponibles (pause des professionnels).');
       return;
     }
 

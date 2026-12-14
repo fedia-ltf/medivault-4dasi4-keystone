@@ -52,6 +52,11 @@ import { REGEX, emailValide, motDePasseValide, nomValide } from '../../shared/va
         </label>
 
         <label class="block">
+          <span class="mb-1.5 block text-sm font-semibold text-ink-700">Adresse du domicile <span class="font-normal text-ink-400">(facultatif, pour les soins à domicile)</span></span>
+          <input class="field" name="adresse" autocomplete="street-address" maxlength="200" placeholder="12 rue de Marseille, Tunis" [(ngModel)]="adresse" />
+        </label>
+
+        <label class="block">
           <span class="mb-1.5 block text-sm font-semibold text-ink-700">Mot de passe <span class="text-rose-500">*</span></span>
           <span class="relative block">
             <mv-icon name="lock" [size]="18" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
@@ -104,6 +109,7 @@ export class InscriptionPage {
   protected nom = '';
   protected email = '';
   protected telephone = '';
+  protected adresse = '';
   protected motDePasse = '';
   protected confirmation = '';
   protected voir = signal(false);
@@ -119,7 +125,8 @@ export class InscriptionPage {
     this.chargement.set(true);
     const donnees = {
       prenom: this.prenom.trim(), nom: this.nom.trim(), email: this.email.trim(), motDePasse: this.motDePasse,
-      ...(this.telephone.trim() ? { telephone: this.telephone.trim() } : {})
+      ...(this.telephone.trim() ? { telephone: this.telephone.trim() } : {}),
+      ...(this.adresse.trim() ? { adresse: this.adresse.trim() } : {})
     };
     this.auth.inscription(donnees).subscribe({
       next: () => this.connecter(donnees.email),

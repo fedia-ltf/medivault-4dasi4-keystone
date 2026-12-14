@@ -41,6 +41,11 @@ public class Utilisateur {
 
     private Role role;
 
+    /** Adresse du domicile (patient) ou de l'établissement (professionnel) : utilisée par le soin à domicile. */
+    private String adresse;
+
+    private String ville;
+
     @lombok.Builder.Default
     private boolean actif = true;
 

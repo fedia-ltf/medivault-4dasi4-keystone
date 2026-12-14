@@ -33,6 +33,7 @@ public class VisiteServiceImpl implements IVisiteService {
     private final SoinEventPublisher publisher;                    // étape 9
     private final InfirmierRepository infirmierRepo;
     private final WhatsAppNotifier whatsApp;
+    private final FicheSoinService fiches;                         // fiche de soin PDF
 
     @Override
     @Transactional
@@ -49,7 +50,10 @@ public class VisiteServiceImpl implements IVisiteService {
                 .medicamentSensible(r.medicamentSensible()).dose(r.dose())
                 .statut(StatutVisite.DEMANDEE)
                 .build();
-        return repo.save(v);
+        Visite saved = repo.save(v);
+        publisher.publierVisiteDemandee(new VisiteDemandeeEvent(saved.getId(), saved.getPatientId(),   // asynchrone
+                saved.getPharmacieId(), saved.getTypeSoin().name(), saved.getDate(), saved.getAdresse(), saved.getDose()));
+        return saved;
     }
 
     @Override
@@ -132,7 +136,18 @@ public class VisiteServiceImpl implements IVisiteService {
         Visite saved = repo.save(v);
         // L'infirmier est prévenu sur WhatsApp ; un échec d'envoi n'annule pas l'affectation
         saved.setWhatsappEnvoye(whatsApp.envoyer(saved));
+        // Le patient (et le médecin du suivi) reçoivent une notification dans leur espace
+        publisher.publierInfirmierAffecte(new InfirmierAffecteEvent(saved.getId(), saved.getPatientId(),
+                saved.getPlan() != null ? saved.getPlan().getMedecinId() : null, saved.getPharmacieId(),
+                saved.getTypeSoin() != null ? saved.getTypeSoin().name() : null, saved.getDate(), saved.getAdresse(),
+                saved.getInfirmierNom(), saved.getInfirmierTelephone()));
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] fichePdf(Long id) {
+        return fiches.pdf(getById(id));
     }
 
     @Override
@@ -153,10 +168,12 @@ public class VisiteServiceImpl implements IVisiteService {
         if (!r.pharmacienId().equals(v.getPharmacienId())) {
             throw new AccesRefuseException("Seul le pharmacien qui a accepté la visite saisit le rapport");
         }
-        v.setTension(r.tension());
-        v.setGlycemie(r.glycemie());
-        v.setInjectionFaite(Boolean.TRUE.equals(r.injectionFaite()));
-        if (r.dose() != null) v.setDose(r.dose());
+        verifierRapportAdapte(v.getTypeSoin(), r);                        // RG10
+        // On ne garde que les mesures qui ont un sens pour ce soin (le dossier médical reste lisible)
+        v.setTension(v.getTypeSoin() == TypeSoin.MESURE_TENSION ? r.tension() : null);
+        v.setGlycemie(v.getTypeSoin() == TypeSoin.GLYCEMIE ? r.glycemie() : null);
+        v.setInjectionFaite(v.getTypeSoin() == TypeSoin.INJECTION && Boolean.TRUE.equals(r.injectionFaite()));
+        if (v.getTypeSoin() == TypeSoin.INJECTION && r.dose() != null) v.setDose(r.dose());
         v.setObservations(r.observations());
         v.setDateRapport(LocalDateTime.now());
         v.setStatut(StatutVisite.REALISEE);
@@ -196,6 +213,37 @@ public class VisiteServiceImpl implements IVisiteService {
         });
         repo.saveAll(liste);
         return liste.size();
+    }
+
+    /**
+     * RG10 : le rapport dépend du soin réalisé.
+     *  - MESURE_TENSION : la tension est obligatoire ;
+     *  - GLYCEMIE       : la glycémie est obligatoire ;
+     *  - INJECTION      : dire si l'injection a été faite ; si non, expliquer pourquoi ;
+     *  - PRISE_DE_SANG  : décrire le prélèvement (tubes, laboratoire destinataire).
+     */
+    static void verifierRapportAdapte(TypeSoin type, RapportRequest r) {
+        boolean sansObservations = r.observations() == null || r.observations().isBlank();
+        switch (type) {
+            case MESURE_TENSION -> {
+                if (r.tension() == null || r.tension().isBlank())
+                    throw new RegleMetierException("Mesure de tension : la tension mesurée est obligatoire (ex. 13/8)");
+            }
+            case GLYCEMIE -> {
+                if (r.glycemie() == null)
+                    throw new RegleMetierException("Glycémie : la valeur mesurée (g/L) est obligatoire");
+            }
+            case INJECTION -> {
+                if (r.injectionFaite() == null)
+                    throw new RegleMetierException("Injection : indiquez si l'injection a été faite");
+                if (!r.injectionFaite() && sansObservations)
+                    throw new RegleMetierException("Injection non faite : expliquez pourquoi dans les observations");
+            }
+            case PRISE_DE_SANG -> {
+                if (sansObservations)
+                    throw new RegleMetierException("Prise de sang : décrivez le prélèvement (tubes, laboratoire) dans les observations");
+            }
+        }
     }
 
     private static void exiger(Visite v, StatutVisite attendu) {

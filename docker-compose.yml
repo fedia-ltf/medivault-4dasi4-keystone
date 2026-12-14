@@ -7,7 +7,7 @@
 #
 # 2) Seulement l'infrastructure (les microservices lancés depuis IntelliJ / mvn spring-boot:run, puis ng serve) :
 #      docker compose up -d
-#    Ordre des services : eureka-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, api-gateway.
+#    Ordre des services : eureka-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, notification, api-gateway.
 #
 #   Tout effacer, données comprises :  docker compose --profile app down -v
 #
@@ -17,12 +17,16 @@
 #                                                                            -> localhost:3306
 #   rabbitmq       exchange medivault.events, une file par consommateur     -> localhost:5672
 #                  console web                                               -> http://localhost:15672 (guest / guest)
+#                  profils « rabbitmq » et « app » : PAS lancé par un simple « docker compose up -d »,
+#                  pour ne pas entrer en conflit avec un RabbitMQ déjà installé sur le poste (service Windows).
+#                  Sans RabbitMQ installé :  docker compose up -d rabbitmq   (ou --profile rabbitmq)
 #   keycloak       realm medivault (5 rôles, comptes de démo)                -> http://localhost:8180 (admin / admin)
 #   mailpit        e-mails de test (mot de passe oublié)                     -> http://localhost:8025
-#   waha           WhatsApp (profil « whatsapp », mot de passe oublié)        -> http://localhost:3000/dashboard
+#   openwa         WhatsApp auto-hébergé (profil « whatsapp ») : fiche de soin à l'infirmier
+#                  docker compose up -d openwa                               -> http://localhost:2785 (tableau de bord)
 #
 #   Profil app :   eureka 8761 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
-#                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087
+#                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087 · notification 8088 (interne)
 #                  (les ports des services sont ouverts pour Swagger et la console H2 ; le front et Postman passent par la Gateway)
 #
 # Si MySQL (XAMPP / WAMP) ou MongoDB tourne déjà sur le poste, ne lancer que le reste, par exemple :
@@ -81,6 +85,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    profiles: ["rabbitmq", "app"]
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -98,6 +103,25 @@ services:
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
+  # Passerelle WhatsApp open source OpenWA (https://github.com/rmyndharis/OpenWA) : soin-domicile-service
+  # envoie le message et la fiche de soin PDF à l'infirmier affecté. Clé d'API : docker exec medivault-openwa cat /app/data/.api-key
+  openwa:
+    image: ghcr.io/rmyndharis/openwa:latest
+    container_name: medivault-openwa
+    profiles: ["whatsapp", "app"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2785:2785"   # seulement depuis ce PC : la clé donne accès au WhatsApp relié
+    environment:
+      NODE_ENV: development
+      PORT: "2785"
+      DATABASE_TYPE: sqlite
+      DATABASE_SYNCHRONIZE: "true"
+      STORAGE_TYPE: local
+      AUTO_START_SESSIONS: "true"
+    volumes:
+      - openwa-data:/app/data
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.7
@@ -155,9 +179,10 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/user_db
       MEDIVAULT_KEYCLOAK_SERVERURL: http://keycloak:8080
       MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
-      # « mot de passe oublié » par WhatsApp : conteneur « waha ». Sans WAHA_API_KEY (fichier .env) : e-mail seulement
-      MEDIVAULT_WHATSAPP_API_URL: http://waha:3000
-      MEDIVAULT_WHATSAPP_API_KEY: ${WAHA_API_KEY:-}
+      # « mot de passe oublié » par WhatsApp : même passerelle OpenWA que soin-domicile (clé + session dans .env)
+      OPENWA_URL: http://openwa:2785
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_SESSION: ${OPENWA_SESSION:-}
 
   dossier-service:
     <<: *microservice
@@ -190,6 +215,8 @@ services:
     environment:
       <<: *environnement
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ordonnance_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+      MAIL_HOST: mailpit      # PDF des ordonnances envoyé aux patients (boîte de test : http://localhost:8025)
+      MAIL_PORT: "1025"
 
   medicament-service:
     <<: *microservice
@@ -212,6 +239,9 @@ services:
     environment:
       <<: *environnement
       SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
+      OPENWA_URL: http://openwa:2785
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_SESSION: ${OPENWA_SESSION:-}
     volumes:
       - soin-domicile-data:/app/soin-domicile-data
 
@@ -237,6 +267,19 @@ services:
     volumes:
       - rendezvous-data:/app/rendezvous-data
 
+  notification-service:
+    <<: *microservice
+    build: ./Backend/notification-service
+    # Port 8088 non exposé sur l'hôte : accessible uniquement sur le réseau interne Docker via la Gateway (lb://NOTIFICATION-SERVICE)
+    environment:
+      <<: *environnement
+      SPRING_PROFILES_ACTIVE: keycloak
+      MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
+      DATA_DIR: /app/notification-data
+      SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
+    volumes:
+      - notification-data:/app/notification-data
+
   # Point d'entrée unique : toujours le port 9000 (front, Postman et Swagger passent par ici)
   gateway:
     profiles: ["app"]
@@ -253,27 +296,6 @@ services:
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":true}}}'
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
       JAVA_OPTS: "-Xmx320m -XX:+UseSerialGC"
-
-  # WhatsApp HTTP API (WAHA, gratuit) : envoie le lien « mot de passe oublié » sur WhatsApp.
-  # Profil à part (image lourde à télécharger) : sans lui, le « mot de passe oublié » passe par e-mail. Pour l'activer :
-  #   docker compose --profile app --profile whatsapp up -d
-  # La clé WAHA_API_KEY est lue dans le fichier .env à la racine (ignoré par Git) ; le user-service reçoit la même.
-  # Une seule fois : http://localhost:3000/dashboard, scanner le QR code avec WhatsApp (Appareils connectés).
-  # La connexion est gardée dans le volume waha-sessions : pas besoin de rescanner aux lancements suivants.
-  waha:
-    profiles: ["whatsapp"]
-    image: devlikeapro/waha:latest
-    restart: on-failure
-    ports:
-      - "3000:3000"
-    environment:
-      WAHA_API_KEY: ${WAHA_API_KEY:-}
-      WAHA_DASHBOARD_USERNAME: admin
-      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY:-}
-      # la session « default » démarre toute seule au lancement
-      WHATSAPP_START_SESSION: default
-    volumes:
-      - waha-sessions:/app/.sessions
 
   frontend:
     profiles: ["app"]
@@ -292,4 +314,5 @@ volumes:
   soin-domicile-data:
   analyse-data:
   rendezvous-data:
-  waha-sessions:
+  notification-data:
+  openwa-data:

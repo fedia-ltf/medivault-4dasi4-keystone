@@ -154,6 +154,22 @@ public class UtilisateurServiceImpl implements IUtilisateurService {
                 .telephone(r.telephone())
                 .role(r.role())
                 .actif(true)
+                .adresse(nettoyer(r.adresse()))
+                .ville(nettoyer(r.ville()))
                 .build();
+    }
+
+    @Override
+    public UtilisateurResponse changerAdresse(String id, String adresse, String ville) {
+        Utilisateur utilisateur = charger(id);
+        utilisateur.setAdresse(nettoyer(adresse));
+        if (ville != null) {
+            utilisateur.setVille(nettoyer(ville));
+        }
+        return UtilisateurResponse.from(utilisateurRepository.save(utilisateur));
+    }
+
+    private static String nettoyer(String valeur) {
+        return valeur == null || valeur.isBlank() ? null : valeur.trim();
     }
 }

@@ -1,0 +1,173 @@
+# =====================================================================================
+# CI/CD de MediVault
+#   CI : à chaque Pull Request vers main (et à chaque push sur main) :
+#        - build + tests Maven de chacun des 10 microservices (en parallèle)
+#        - tests + build de production du front Angular
+#   CD : seulement après un push sur main (merge d'une PR) et si toute la CI est verte :
+#        - construction des 11 images Docker (Dockerfiles du dépôt)
+#        - publication sur GitHub Container Registry : ghcr.io/<owner>/medivault-<service>
+#          avec les tags « latest » et « sha-<commit> »
+# Aucun secret à créer : la publication utilise le GITHUB_TOKEN fourni par GitHub Actions.
+# =====================================================================================
+name: CI/CD MediVault
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: # lancement manuel depuis l'onglet Actions
+
+# Un nouveau push annule l'exécution précédente sur la même branche
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- CI : microservices
+  backend:
+    name: Backend · ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false # un service en échec n'arrête pas les autres
+      matrix:
+        service:
+          - eureka-server
+          - api-gateway
+          - user-service
+          - dossier-service
+          - ordonnance-service
+          - medicament-service
+          - soin-domicile-service
+          - analyse-service
+          - rendezvous-service
+          - notification-service
+    # MongoDB et RabbitMQ disponibles pour les tests qui en auraient besoin (les bases SQL sont en H2)
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+      rabbitmq:
+        image: rabbitmq:3-management
+        ports:
+          - 5672:5672
+    defaults:
+      run:
+        working-directory: Backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: Backend/${{ matrix.service }}/pom.xml
+
+      - name: Build + tests (mvn verify)
+        run: mvn -B -ntp verify
+
+      - name: Rapports de tests (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-${{ matrix.service }}
+          path: Backend/${{ matrix.service }}/target/surefire-reports/
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- CI : front Angular
+  frontend:
+    name: Frontend · Angular
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Frontend/medivault-frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Frontend/medivault-frontend/package-lock.json
+
+      - name: Dépendances
+        run: npm ci --no-audit --no-fund
+
+      # Ubuntu 24.04 bloque le bac à sable de Chrome par défaut : on l'autorise pour Karma
+      - name: Autoriser Chrome headless
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Tests unitaires (Karma, Chrome headless)
+        run: npx ng test --watch=false --browsers=ChromeHeadless --no-progress
+
+      - name: Build de production
+        run: npx ng build --configuration production
+
+  # ---------------------------------------------------------------- CD : images Docker → GHCR
+  docker:
+    name: Image · ${{ matrix.image }}
+    needs: [backend, frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: eureka-server, context: Backend/eureka-server }
+          - { image: api-gateway, context: Backend/api-gateway }
+          - { image: user-service, context: Backend/user-service }
+          - { image: dossier-service, context: Backend/dossier-service }
+          - { image: ordonnance-service, context: Backend/ordonnance-service }
+          - { image: medicament-service, context: Backend/medicament-service }
+          - { image: soin-domicile-service, context: Backend/soin-domicile-service }
+          - { image: analyse-service, context: Backend/analyse-service }
+          - { image: rendezvous-service, context: Backend/rendezvous-service }
+          - { image: notification-service, context: Backend/notification-service }
+          - { image: frontend, context: Frontend/medivault-frontend }
+    steps:
+      - uses: actions/checkout@v4
+
+      # Les noms d'images Docker doivent être en minuscules
+      - name: Nom du propriétaire en minuscules
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Connexion à GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags et labels de l'image
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.OWNER }}/medivault-${{ matrix.image }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - name: Build + push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

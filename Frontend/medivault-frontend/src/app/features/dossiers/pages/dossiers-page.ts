@@ -6,6 +6,7 @@ import {
   signal
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../../shared/icon';
@@ -20,6 +21,8 @@ import {
   PageResponse
 } from '../models/dossier.model';
 import { DossierService } from '../services/dossier.service';
+import { AuthService } from '../../../core/auth.service';
+import { PatientMedecin, PatientsService, initiales } from '../../../core/patients.service';
 
 export const PATIENT_DEFAUT = 'patient-ahmed';
 
@@ -30,11 +33,78 @@ export const PATIENT_DEFAUT = 'patient-ahmed';
   templateUrl: './dossiers-page.html'
 })
 export class DossiersPage {
+  /** Soins à domicile reçus (événement soin.realise de soin-domicile-service), du plus récent au plus ancien */
+  protected soinsDomicile(d: Dossier) {
+    return (d.liens ?? [])
+      .filter(l => l.type === 'SOIN')
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }
+
+  /** Ordonnances ajoutées au dossier quand la pharmacie les valide ou les délivre */
+  protected ordonnancesDossier(d: Dossier) {
+    return (d.liens ?? [])
+      .filter(l => l.type === 'ORDONNANCE')
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }
+
+  protected libelleStatutOrdonnance(statut?: string | null): string {
+    // Lien plus ancien que le suivi du statut : il vient de OrdonnanceCreee, publié seulement pour une ordonnance VALIDEE
+    statut = statut || 'VALIDEE';
+    return ({
+      VALIDEE: 'Validée',
+      EN_ATTENTE_VERIFICATION: 'En attente de vérification',
+      PARTIELLEMENT_DELIVREE: 'Partiellement délivrée',
+      DELIVREE: 'Délivrée',
+      EXPIREE: 'Expirée'
+    } as Record<string, string>)[statut ?? ''] ?? 'Statut inconnu';
+  }
+
+  protected classeStatutOrdonnance(statut?: string | null): string {
+    // Lien plus ancien que le suivi du statut : il vient de OrdonnanceCreee, publié seulement pour une ordonnance VALIDEE
+    statut = statut || 'VALIDEE';
+    return ({
+      VALIDEE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      EN_ATTENTE_VERIFICATION: 'bg-amber-50 text-amber-700 border-amber-200',
+      PARTIELLEMENT_DELIVREE: 'bg-violet-50 text-violet-700 border-violet-200',
+      DELIVREE: 'bg-sky-50 text-sky-700 border-sky-200',
+      EXPIREE: 'bg-rose-50 text-rose-700 border-rose-200'
+    } as Record<string, string>)[statut ?? ''] ?? 'bg-ink-50 text-ink-600 border-ink-200';
+  }
+
+  /** « Soin INJECTION » -> « Injection » */
+  protected libelleSoin(libelle: string): string {
+    const t = (libelle ?? '').replace(/^Soin\s+/, '').replace(/_/g, ' ').toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
   protected readonly api = inject(DossierService);
+  private readonly auth = inject(AuthService);
+  private readonly annuaire = inject(PatientsService);
+
+  // ---------- Patients du médecin connecté (consultations dans dossier-service) ----------
+  protected readonly mesPatients = signal<PatientMedecin[]>([]);
+  protected readonly tousPatients = signal<string[]>([]);
+  private readonly dossiersParPatient = signal<Record<string, number>>({});
+  /** Patient choisi dans le formulaire « Nouvelle consultation » (parmi les patients du médecin) */
+  protected readonly patientConsultation = signal<string>('');
+  protected readonly nomsPatients = signal<Record<string, string>>({});
+  protected readonly initiales = initiales;
+
+  // ---------- Médecin connecté ----------
+  /** Seul un compte MEDECIN peut ajouter, modifier ou supprimer une consultation. */
+  protected readonly estMedecin = computed(() => this.auth.role() === 'MEDECIN' && !!this.auth.id());
+  /** Id du compte dans user-service (renvoyé par POST /api/auth/login) : envoyé comme medecinId. */
+  protected readonly medecinConnecteId = computed(() => (this.estMedecin() ? this.auth.id() ?? '' : ''));
+  /** Prénom + nom du médecin connecté, affiché en lecture seule dans le formulaire. */
+  protected readonly medecinConnecteNom = computed(() => (this.estMedecin() ? this.auth.nom() : ''));
+  protected readonly messageReserveMedecin =
+    'Seul un médecin connecté peut ajouter, modifier ou supprimer une consultation.';
 
   // ---------- Patient actif ----------
-  protected readonly patientId = signal<string>(PATIENT_DEFAUT);
-  protected patientIdSaisi = signal<string>(PATIENT_DEFAUT);
+  // Un patient connecté ne voit QUE son propre dossier ; les autres rôles démarrent sur le patient de démonstration
+  private readonly patientParDefaut = this.auth.role() === 'PATIENT' && this.auth.id() ? this.auth.id()! : PATIENT_DEFAUT;
+  protected readonly patientId = signal<string>(this.patientParDefaut);
+  protected patientIdSaisi = signal<string>(this.patientParDefaut);
 
   // ---------- État du dossier (synthèse) ----------
   protected dossier = signal<Dossier | null>(null);
@@ -79,7 +149,7 @@ export class DossiersPage {
   protected erreurFormulaire = signal<string | null>(null);
 
   protected saisie = {
-    medecinId: 'medecin-karim-001',
+    medecinId: '',
     motif: '',
     diagnostic: '',
     observations: '',
@@ -100,6 +170,34 @@ export class DossiersPage {
 
   constructor() {
     this.charger();
+    this.chargerMesPatients();
+  }
+
+  /** Médecin : les patients qu'il a reçus en consultation, pour ouvrir leur dossier en un clic. */
+  protected chargerMesPatients() {
+    const medecinId = this.medecinConnecteId();
+    if (!medecinId) return;
+    forkJoin({
+      mes: this.annuaire.patientsDuMedecin(medecinId),
+      tous: this.annuaire.tousLesPatients(),          // MongoDB (user-service)
+      dossiers: this.annuaire.tousLesDossiers()       // id du dossier de chaque patient (dossier-service)
+    }).subscribe(({ mes, tous, dossiers }) => {
+      this.mesPatients.set(mes);
+      this.tousPatients.set(tous);
+      this.dossiersParPatient.set(Object.fromEntries(dossiers.map(p => [p.patientId, p.dossierId])));
+      this.annuaire.noms$([...mes.map(p => p.patientId), ...tous])
+        .subscribe(noms => this.nomsPatients.set(noms));
+    });
+  }
+
+  protected nomPatient(patientId: string): string {
+    return this.nomsPatients()[patientId] ?? patientId;
+  }
+
+  protected ouvrirPatient(patientId: string) {
+    if (!patientId) return;
+    this.patientIdSaisi.set(patientId);
+    this.changerPatient();
   }
 
   // =========================================================
@@ -161,6 +259,7 @@ export class DossiersPage {
   // =========================================================
 
   protected changerPatient() {
+    if (this.auth.role() === 'PATIENT') return;          // un patient ne peut pas ouvrir le dossier d'un autre
     const nouveau = this.patientIdSaisi().trim();
     if (nouveau && nouveau !== this.patientId()) {
       this.patientId.set(nouveau);
@@ -170,8 +269,8 @@ export class DossiersPage {
   }
 
   protected reinitialiserPatientDefaut() {
-    this.patientIdSaisi.set(PATIENT_DEFAUT);
-    this.patientId.set(PATIENT_DEFAUT);
+    this.patientIdSaisi.set(this.patientParDefaut);
+    this.patientId.set(this.patientParDefaut);
     this.reinitialiserFiltres();
     this.charger();
   }
@@ -231,17 +330,47 @@ export class DossiersPage {
   // FORMULAIRE CONSULTATION
   // =========================================================
 
+  /** Formulaire « Nouvelle consultation » : d'abord les patients du médecin, puis tous les autres patients de la base. */
+  protected patientsPourConsultation(): { patientId: string; nombreConsultations: number }[] {
+    return this.mesPatients().map(p => ({ patientId: p.patientId, nombreConsultations: p.nombreConsultations }));
+  }
+
+  protected autresPatients(): string[] {
+    const miens = new Set(this.mesPatients().map(p => p.patientId));
+    const courant = this.dossier()?.patientId;
+    const ids = [...this.tousPatients()];
+    if (courant && !ids.includes(courant)) ids.unshift(courant);
+    return ids.filter(id => !miens.has(id));
+  }
+
+  /** Le patient choisi fait-il partie des patients du médecin (consultation ou accès actif au dossier) ? */
+  protected estMonPatient(patientId: string): boolean {
+    return this.mesPatients().some(p => p.patientId === patientId);
+  }
+
+  /** Dossier dans lequel la consultation sera enregistrée (celui du patient choisi). */
+  protected dossierCible(): number | null {
+    const choisi = this.patientConsultation();
+    const courant = this.dossier();
+    if (courant && choisi === courant.patientId) return courant.id;
+    return this.mesPatients().find(p => p.patientId === choisi)?.dossierId
+      ?? this.dossiersParPatient()[choisi] ?? null;
+  }
+
   protected ouvrirAjoutConsultation() {
+    if (!this.estMedecin()) return;
+    this.patientConsultation.set(this.dossier()?.patientId ?? this.patientId());
     this.enEdition.set(null);
-    this.saisie = { medecinId: 'medecin-karim-001', motif: '', diagnostic: '', observations: '', analysesDemandeesStr: '' };
+    this.saisie = { medecinId: this.medecinConnecteId(), motif: '', diagnostic: '', observations: '', analysesDemandeesStr: '' };
     this.erreurFormulaire.set(null);
     this.formulaireOuvert.set(true);
   }
 
   protected ouvrirModification(c: Consultation) {
+    if (!this.estMedecin()) return;
     this.enEdition.set(c);
     this.saisie = {
-      medecinId: c.medecinId,
+      medecinId: this.medecinConnecteId(),
       motif: c.motif,
       diagnostic: c.diagnostic || '',
       observations: c.observations || '',
@@ -263,12 +392,17 @@ export class DossiersPage {
     const d = this.dossier();
     if (!d) return;
 
-    const medecinId = this.saisie.medecinId.trim();
+    // Le médecin n'est plus saisi : c'est toujours le compte connecté (id user-service)
+    const medecinId = this.medecinConnecteId();
     const motif     = this.saisie.motif.trim();
     const diagnostic = this.saisie.diagnostic.trim();
 
-    if (!medecinId || !motif) {
-      this.erreurFormulaire.set('Les champs Médecin et Motif sont obligatoires.');
+    if (!medecinId) {
+      this.erreurFormulaire.set(this.messageReserveMedecin);
+      return;
+    }
+    if (!motif) {
+      this.erreurFormulaire.set('Le motif est obligatoire.');
       return;
     }
 
@@ -299,13 +433,27 @@ export class DossiersPage {
         : [];
 
       const payload: NouvelleConsultation = { medecinId, motif, diagnostic, observations: this.saisie.observations.trim(), analysesDemandees: analyses };
-      this.api.ajouterConsultation(d.id, payload).subscribe({
+      const patientChoisi = this.patientConsultation() || d.patientId;
+      const dossierId = this.dossierCible();
+      if (dossierId === null) {
+        this.soumissionEnCours.set(false);
+        this.erreurFormulaire.set(this.patientConsultation()
+          ? 'Ce patient n\'a pas encore de dossier médical : il est créé à son inscription ou à son premier rendez-vous.'
+          : 'Choisissez un patient dans la liste.');
+        return;
+      }
+      this.api.ajouterConsultation(dossierId, payload).subscribe({
         next: (creee: Consultation) => {
           this.soumissionEnCours.set(false);
           this.formulaireOuvert.set(false);
-          this.afficherToast(`Consultation n° ${creee.id} enregistrée avec succès`);
-          this.pageCourante.set(0);
-          this.chargerConsultations();
+          this.afficherToast(`Consultation n° ${creee.id} enregistrée pour ${this.nomPatient(patientChoisi)}`);
+          this.chargerMesPatients();
+          if (patientChoisi !== d.patientId) {
+            this.ouvrirPatient(patientChoisi);      // affiche le dossier du patient choisi
+          } else {
+            this.pageCourante.set(0);
+            this.chargerConsultations();
+          }
         },
         error: (err: unknown) => {
           this.soumissionEnCours.set(false);
@@ -321,6 +469,7 @@ export class DossiersPage {
   // =========================================================
 
   protected ouvrirSuppression(c: Consultation) {
+    if (!this.estMedecin()) return;
     this.aSupprimer.set(c);
     this.erreurSuppression.set(null);
   }
@@ -335,12 +484,17 @@ export class DossiersPage {
   protected confirmerSuppression() {
     const c = this.aSupprimer();
     const d = this.dossier();
+    const medecinId = this.medecinConnecteId();
     if (!c || !d) return;
+    if (!medecinId) {
+      this.erreurSuppression.set(this.messageReserveMedecin);
+      return;
+    }
 
     this.suppressionEnCours.set(true);
     this.erreurSuppression.set(null);
 
-    this.api.supprimerConsultation(d.id, c.id, c.medecinId).subscribe({
+    this.api.supprimerConsultation(d.id, c.id, medecinId).subscribe({
       next: () => {
         this.suppressionEnCours.set(false);
         this.aSupprimer.set(null);

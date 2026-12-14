@@ -14,6 +14,8 @@ public interface IRendezvousService {
 
     List<CreneauResponse> getCreneauxLibres(String professionnelId, LocalDate date);
 
+    List<CreneauResponse> getTousCreneauxProfessionnel(String professionnelId);
+
     CreneauResponse getCreneauById(Long id);
 
     CreneauResponse creerCreneau(CreneauRequest request);
@@ -37,4 +39,10 @@ public interface IRendezvousService {
     void supprimerRendezVous(Long id);
 
     void traiterConsultationAjoutee(String patientId, String medecinId);
+
+    List<CreneauResponse> getCreneauxAlternatifs(Long rendezVousId);
+
+    RendezVousResponse reprogrammerRendezVous(Long rendezVousId, Long nouveauCreneauId, String actorId, String actorRole);
+
+    RendezVousResponse refuserReprogrammation(Long rendezVousId, String actorId, String actorRole);
 }

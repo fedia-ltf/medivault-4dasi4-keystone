@@ -32,3 +32,6 @@ rendezvous-data/
 
 # Reglages Docker propres a un PC
 docker-compose.override.yml
+
+# Donnees locales du notification-service
+notification-data/

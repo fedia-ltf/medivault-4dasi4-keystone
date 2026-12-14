@@ -10,5 +10,6 @@ export const MODULES: Record<string, ModuleInfo> = {
   ordonnances: { titre: 'Ordonnances', icon: 'clipboard' },
   'soin-domicile': { titre: 'Soin à domicile', icon: 'cross' },
   analyses: { titre: 'Analyses', icon: 'flask' },
-  'rendez-vous': { titre: 'Rendez-vous', icon: 'calendar' }
+  'rendez-vous': { titre: 'Rendez-vous', icon: 'calendar' },
+  notifications: { titre: 'Notifications', icon: 'bell' }
 };

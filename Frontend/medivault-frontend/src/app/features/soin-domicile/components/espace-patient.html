@@ -14,13 +14,45 @@
       </label>
       <label class="text-sm text-ink-500">Pharmacie
         <select class="field mt-1" name="pharmacieId" [(ngModel)]="demande.pharmacieId">
-          @for (p of pharmacies; track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
+          @for (p of pharmacies(); track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
         </select>
       </label>
       @if (ordonnanceObligatoire()) {
-        <label class="text-sm text-ink-500">N° de l'ordonnance
-          <input class="field mt-1" type="number" name="ordonnanceId" [(ngModel)]="demande.ordonnanceId" required placeholder="123">
+        <label class="text-sm text-ink-500">Mon ordonnance
+          <select class="field mt-1" name="ordonnanceId" [(ngModel)]="demande.ordonnanceId" (ngModelChange)="choisirOrdonnance($event)" required>
+            <option [ngValue]="undefined" disabled>Choisir une ordonnance valide</option>
+            @for (o of mesOrdonnances(); track o.id) { <option [ngValue]="o.id">{{ libelleOrdonnance(o) }}</option> }
+          </select>
+          @switch (etatOrdonnances()) {
+            @case ('chargement') { <span class="mt-1 block text-xs text-ink-400">Chargement de vos ordonnances…</span> }
+            @case ('indisponible') {
+              <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-rose-600">
+                Vos ordonnances sont momentanément indisponibles (ordonnance-service ne répond pas).
+                <button type="button" class="font-semibold text-aqua-600 underline" (click)="chargerOrdonnances()">Réessayer</button>
+              </span>
+            }
+            @default {
+              @if (!mesOrdonnances().length) {
+                <span class="mt-1 block text-xs text-amber-700">Aucune ordonnance valide : demandez-en une à votre médecin.</span>
+              }
+            }
+          }
         </label>
+        @if (demande.typeSoin === 'INJECTION') {
+          @if (ordonnanceChoisie(); as o) {
+            <label class="text-sm text-ink-500">Médicament à injecter
+              <select class="field mt-1" name="medicamentId" [(ngModel)]="demande.medicamentId" (ngModelChange)="choisirMedicament($event)" required>
+                <option [ngValue]="undefined" disabled>Choisir un médicament de l'ordonnance</option>
+                @for (l of o.lignes; track l.medicamentId) { <option [ngValue]="l.medicamentId">{{ libelleLigne(l) }}</option> }
+              </select>
+              @if (demande.medicamentSensible) {
+                <span class="mt-1 flex items-center gap-1 text-xs text-amber-700">
+                  <mv-icon name="alert" [size]="13" /> Médicament sensible : la pharmacie déclarera la vente sur votre ordonnance (quota mensuel).
+                </span>
+              }
+            </label>
+          }
+        }
         <label class="text-sm text-ink-500">Médicament et dose
           <input class="field mt-1" name="dose" [(ngModel)]="demande.dose" placeholder="Insuline 10 UI">
         </label>
@@ -49,6 +81,10 @@
           @case ('') {}
           @default { <p class="mt-1 text-xs text-amber-700">{{ etatPosition() }}</p> }
         }
+        <p class="mt-1 text-xs text-ink-400">
+          @if (adresseDomicile()) { Domicile enregistré : {{ adresseDomicile() }}. }
+          Cette adresse devient celle de votre domicile : votre médecin la reprend pour vos suivis à domicile.
+        </p>
       </div>
     </div>
     <button class="btn btn-primary mt-5 px-5 py-3 text-sm" type="submit" [disabled]="f.invalid">

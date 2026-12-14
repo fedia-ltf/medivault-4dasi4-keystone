@@ -7,8 +7,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.medivault.rendezvous.dto.CreneauResponse;
 import tn.esprit.medivault.rendezvous.dto.RendezVousRequest;
 import tn.esprit.medivault.rendezvous.dto.RendezVousResponse;
+import tn.esprit.medivault.rendezvous.dto.ReprogrammerRendezVousRequest;
 import tn.esprit.medivault.rendezvous.service.IRendezvousService;
 
 import java.util.List;
@@ -84,5 +86,33 @@ public class RendezvousController {
     public ResponseEntity<Void> supprimerRendezVous(@PathVariable("id") Long id) {
         rendezvousService.supprimerRendezVous(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/creneaux-alternatifs")
+    @Operation(summary = "Consulter les créneaux alternatifs disponibles pour un rendez-vous A_REPROGRAMMER")
+    public ResponseEntity<List<CreneauResponse>> getCreneauxAlternatifs(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(rendezvousService.getCreneauxAlternatifs(id));
+    }
+
+    @PostMapping("/{id}/reprogrammer")
+    @Operation(summary = "Reprogrammer un rendez-vous A_REPROGRAMMER sur un nouveau créneau disponible")
+    public ResponseEntity<RendezVousResponse> reprogrammer(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody ReprogrammerRendezVousRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+
+        return ResponseEntity.ok(rendezvousService.reprogrammerRendezVous(
+                id, request.getNouveauCreneauId(), userId, userRole));
+    }
+
+    @PostMapping("/{id}/refuser-reprogrammation")
+    @Operation(summary = "Refuser les propositions alternatives sans supprimer le rendez-vous")
+    public ResponseEntity<RendezVousResponse> refuserReprogrammation(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+
+        return ResponseEntity.ok(rendezvousService.refuserReprogrammation(id, userId, userRole));
     }
 }

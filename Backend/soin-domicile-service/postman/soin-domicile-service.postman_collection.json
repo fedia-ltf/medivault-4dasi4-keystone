@@ -1,0 +1,1053 @@
+{
+  "info": {
+    "_postman_id": "3a788c06-ed32-4387-acd4-75393fea1c78",
+    "name": "MediVault - soin-domicile-service",
+    "description": "Soins à domicile (port 8085). Lancer dans l'ordre (Runner) : CRUD, recherche, communication synchrone (ordonnance-service, Resilience4j) et asynchrone (publie SoinRealise, consomme MedicamentRetire).\nPrérequis : docker compose up -d, eureka, ordonnance-service et soin-domicile-service démarrés.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Dates calculées à chaque envoi (heure locale, format ISO sans fuseau)",
+          "const pad = n => String(n).padStart(2, '0');",
+          "const jour = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;",
+          "const dans = (jours, h) => { const d = new Date(); d.setDate(d.getDate() + jours); return `${jour(d)}T${pad(h)}:00:00`; };",
+          "const date = jours => { const d = new Date(); d.setDate(d.getDate() + jours); return jour(d); };",
+          "pm.collectionVariables.set('demain', dans(1, 10));",
+          "pm.collectionVariables.set('apresDemain', dans(2, 11));",
+          "pm.collectionVariables.set('dans3Jours', dans(3, 10));",
+          "pm.collectionVariables.set('dateDemain', date(1));",
+          "pm.collectionVariables.set('dateDansUneSemaine', date(8));",
+          "pm.collectionVariables.set('dateDansUnMois', date(30));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "soin",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "rabbit",
+      "value": "http://localhost:15672"
+    },
+    {
+      "key": "patient",
+      "value": "patient-ahmed"
+    },
+    {
+      "key": "pharmacie",
+      "value": "ph-ennasr"
+    },
+    {
+      "key": "pharmacien",
+      "value": "pharmacie-centrale"
+    },
+    {
+      "key": "ordonnanceId",
+      "value": "1"
+    },
+    {
+      "key": "infirmierId",
+      "value": ""
+    },
+    {
+      "key": "visiteId",
+      "value": ""
+    },
+    {
+      "key": "visiteASupprimer",
+      "value": ""
+    },
+    {
+      "key": "injectionId",
+      "value": ""
+    },
+    {
+      "key": "planId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Infirmiers (CRUD + recherche)",
+      "item": [
+        {
+          "name": "Ajouter un infirmier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/infirmiers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prenom\": \"Sonia\",\n  \"nom\": \"Ben Ali\",\n  \"telephone\": \"+216 20 123 456\",\n  \"heureDebut\": \"08:00\",\n  \"heureFin\": \"20:00\",\n  \"pharmacieId\": \"{{pharmacie}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 ou 409', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('infirmierId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister les infirmiers de la pharmacie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/infirmiers?pharmacieId={{pharmacie}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechercher un infirmier (texte)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/infirmiers/recherche?pharmacieId={{pharmacie}}&q=sonia"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Voir un infirmier",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/infirmiers/{{infirmierId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Modifier un infirmier",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/infirmiers/{{infirmierId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prenom\": \"Sonia\",\n  \"nom\": \"Ben Ali\",\n  \"telephone\": \"+216 20 999 888\",\n  \"heureDebut\": \"08:00\",\n  \"heureFin\": \"20:00\",\n  \"pharmacieId\": \"{{pharmacie}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 400 : horaires invalides",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/infirmiers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prenom\": \"Test\",\n  \"nom\": \"Ben Ali\",\n  \"telephone\": \"+216 20 123 456\",\n  \"heureDebut\": \"18:00\",\n  \"heureFin\": \"08:00\",\n  \"pharmacieId\": \"{{pharmacie}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 400 ou 409', () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Visites (CRUD, cycle de vie, recherche)",
+      "item": [
+        {
+          "name": "Demander un soin (mesure de tension, sans ordonnance)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{demain}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"MESURE_TENSION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Statut DEMANDEE. Pas d'appel à ordonnance-service pour une mesure."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('visiteId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 409 : même patient, même heure (RG3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{demain}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"GLYCEMIE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister les visites du patient",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites?patientId={{patient}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister les visites de la pharmacie (statut DEMANDEE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites?pharmacieId={{pharmacie}}&statut=DEMANDEE"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recherche multicritère (Specifications)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/recherche?pharmacieId={{pharmacie}}&typeSoin=MESURE_TENSION&q=ariana",
+            "description": "Critères facultatifs combinés en AND : patientId, pharmacieId, statut, typeSoin, q (texte : patient, adresse ou infirmier), du, au."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 409 : recherche avec au avant du",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/recherche?du=2026-12-10&au=2026-12-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Voir une visite",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/{{visiteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Modifier une visite (DEMANDEE seulement)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites/{{visiteId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{demain}}\",\n  \"adresse\": \"Avenue Habib Bourguiba, Ariana\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accepter et affecter l'infirmier (RG9)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites/{{visiteId}}/accepter",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacienId\": \"{{pharmacien}}\",\n  \"infirmierId\": \"{{infirmierId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Message WhatsApp de l'infirmier",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/{{visiteId}}/whatsapp"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Saisir le rapport : publie SoinRealise (RG6)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites/{{visiteId}}/rapport",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacienId\": \"{{pharmacien}}\",\n  \"tension\": \"13/8\",\n  \"observations\": \"Patient en forme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Statut REALISEE. Publie soin.realise sur RabbitMQ : dossier-service l'ajoute au dossier médical."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 409 : rapport sur une visite déjà réalisée (RG7)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites/{{visiteId}}/rapport",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacienId\": \"{{pharmacien}}\",\n  \"tension\": \"13/8\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nouvelle demande (pour suppression)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{apresDemain}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"GLYCEMIE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('visiteASupprimer', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supprimer une visite DEMANDEE",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{soin}}/api/visites/{{visiteASupprimer}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 204', () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 404 : visite introuvable",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 400 : données invalides",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"\",\n  \"typeSoin\": \"INJECTION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 400', () => pm.expect(pm.response.code).to.be.oneOf([400]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Communication synchrone (ordonnance-service)",
+      "item": [
+        {
+          "name": "Erreur 422 : injection sans ordonnance (RG2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{dans3Jours}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"INJECTION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 422 : ordonnance introuvable (fallback)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{dans3Jours}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"INJECTION\",\n  \"ordonnanceId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "ordonnance-service répond 404 : le fallback renvoie 422. Si ordonnance-service est arrêté : 503."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Injection avec une ordonnance VALIDEE du patient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/visites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"date\": \"{{dans3Jours}}\",\n  \"adresse\": \"Rue de la Liberté, Ariana\",\n  \"latitude\": 36.86,\n  \"longitude\": 10.19,\n  \"typeSoin\": \"INJECTION\",\n  \"ordonnanceId\": \"{{ordonnanceId}}\",\n  \"medicamentId\": 7,\n  \"dose\": \"Insuline 10 UI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "201 si l'ordonnance {{ordonnanceId}} existe, est VALIDEE et appartient à {{patient}} (créez-la d'abord dans l'application). Arrêter ordonnance-service puis relancer : 503."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 ou 422', () => pm.expect(pm.response.code).to.be.oneOf([201, 422]));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('injectionId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Communication asynchrone (RabbitMQ)",
+      "item": [
+        {
+          "name": "Publier MedicamentRetire (médicament 7) via RabbitMQ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbit}}/api/exchanges/%2F/medivault.events/publish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\"\n  },\n  \"routing_key\": \"medicament.retire\",\n  \"payload\": \"{\\\"medicamentId\\\": 7, \\\"medicamentNom\\\": \\\"Insuline\\\", \\\"motif\\\": \\\"Lot rappelé\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Simule medicament-service. soin-domicile CONSOMME l'événement : RG8, les injections DEMANDEE/ACCEPTEE du médicament 7 passent en ANNULEE.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "guest"
+                },
+                {
+                  "key": "password",
+                  "value": "guest"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Message routé vers une file', () => pm.expect(pm.response.json().routed).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier : l'injection est ANNULEE",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/{{injectionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Injection annulée (RG8)', () => pm.expect(pm.response.json().statut).to.eql('ANNULEE'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Plans de suivi (médecin)",
+      "item": [
+        {
+          "name": "Créer un plan (génère les visites, RG1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patient}}\",\n  \"medecinId\": \"medecin-karim\",\n  \"pharmacieId\": \"{{pharmacie}}\",\n  \"adresse\": \"Ariana\",\n  \"typeSoin\": \"MESURE_TENSION\",\n  \"frequence\": \"HEBDOMADAIRE\",\n  \"dateDebut\": \"{{dateDemain}}\",\n  \"dateFin\": \"{{dateDansUnMois}}\",\n  \"heureVisite\": \"09:00\",\n  \"seuilAlerte\": \"tension>14/9;glycemie>1.8\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('planId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister les plans du patient",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/plans?patientId={{patient}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechercher des plans en cours",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/plans/recherche?medecinId=medecin-karim&enCours=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Voir un plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/plans/{{planId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Visites générées par le plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/plans/{{planId}}/visites"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Modifier le plan (régénère les visites futures)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{soin}}/api/plans/{{planId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"frequence\": \"QUOTIDIENNE\",\n  \"dateFin\": \"{{dateDansUneSemaine}}\",\n  \"heureVisite\": \"10:00\",\n  \"seuilAlerte\": \"tension>14/9\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Arrêter le plan (annule les visites futures)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{soin}}/api/plans/{{planId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 204', () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Statistiques et nettoyage",
+      "item": [
+        {
+          "name": "Statistiques (JPQL GROUP BY)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{soin}}/api/visites/statistiques"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erreur 409 : supprimer un infirmier encore affecté, sinon 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{soin}}/api/infirmiers/{{infirmierId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 204 ou 409', () => pm.expect(pm.response.code).to.be.oneOf([204, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -312,7 +312,7 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void whatsApp_refuseParWaha_replieSurLEmail() {
+    void whatsApp_refuseParOpenWa_replieSurLEmail() {
         when(whatsApp.isActif()).thenReturn(true);
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patientAvecTelephone("22123456")));
         org.mockito.Mockito.doThrow(new EmailIndisponibleException("refusé", null)).when(whatsApp).envoyer(anyString(), anyString());

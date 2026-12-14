@@ -30,6 +30,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
 
+    @ExceptionHandler(RendezVousInvalideException.class)
+    public ProblemDetail handleRendezVousInvalide(RendezVousInvalideException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Rendez-vous de la consultation invalide");
+        return problem;
+    }
+
     @ExceptionHandler(OrdonnanceNotFoundException.class)
     public ProblemDetail handleNotFound(OrdonnanceNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

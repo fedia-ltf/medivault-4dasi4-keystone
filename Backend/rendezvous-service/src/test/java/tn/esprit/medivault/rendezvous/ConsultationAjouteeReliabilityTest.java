@@ -116,7 +116,7 @@ class ConsultationAjouteeReliabilityTest {
         // Simuler une erreur technique transitoire lors de la 1ère tentative
         doThrow(new RuntimeException("Erreur transitoire simulée"))
                 .doCallRealMethod()
-                .when(rendezvousService).traiterConsultationAjoutee("patient-1", "medecin-sami");
+                .when(rendezvousService).traiterConsultationAjoutee(501L, "patient-1", "medecin-sami");
 
         assertThatThrownBy(() -> consultationAjouteeListener.onConsultationAjoutee(event, "msg-501"))
                 .isInstanceOf(RuntimeException.class)
@@ -153,9 +153,17 @@ class ConsultationAjouteeReliabilityTest {
                 .hasMessageContaining("Aucun rendez-vous confirmé");
 
         // Une fois la consultation faite, le rendez-vous passe TERMINE : il ne peut plus servir
-        rendezvousService.traiterConsultationAjoutee("patient-2", "medecin-sami");
+        rendezvousService.traiterConsultationAjoutee(777L, "patient-2", "medecin-sami");
         assertThatThrownBy(() -> rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-sami"))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        // ordonnance-service retrouve le rendez-vous à partir de la consultation 777
+        RendezVousResponse associe = rendezvousService.getRendezVousParConsultation(777L);
+        assertThat(associe.getId()).isEqualTo(rdv.getId());
+        assertThat(associe.getStatut()).isEqualTo(StatutRdv.TERMINE);
+        assertThatThrownBy(() -> rendezvousService.getRendezVousParConsultation(778L))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Aucun rendez-vous associé");
     }
 
     @Test

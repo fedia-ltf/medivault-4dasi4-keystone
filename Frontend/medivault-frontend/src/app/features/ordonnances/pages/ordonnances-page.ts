@@ -52,7 +52,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
             @if (patientVerrouille()) {
               <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" name="patientNom" [value]="nomPatient(saisie.patientId ?? '')" readonly>
             } @else {
-              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="patientId" [(ngModel)]="saisie.patientId" required>
+              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="patientId" [(ngModel)]="saisie.patientId" (ngModelChange)="chargerConsultationsDuPatient($event)" required>
                 <option [ngValue]="null" disabled>Choisir un patient</option>
                 @for (patientId of patientsParNom(); track patientId) {
                   <option [ngValue]="patientId">{{ nomPatient(patientId) }}</option>
@@ -60,6 +60,18 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               </select>
             }
           </label>
+          <!-- Consultation : ordonnance-service appelle rendezvous-service pour vérifier son rendez-vous -->
+          @if (ordonnanceEnEdition() === null) {
+            <label class="text-sm font-medium text-ink-600">Consultation
+              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="consultationId" [(ngModel)]="saisie.consultationId">
+                <option [ngValue]="null">— Sans consultation —</option>
+                @for (c of consultationsDuPatient(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.date | date: 'dd/MM/yyyy HH:mm' }} — {{ c.motif }}{{ c.rendezVousId ? ' (RDV #' + c.rendezVousId + ')' : '' }}</option>
+                }
+              </select>
+              <span class="mt-1 block text-xs text-ink-400">Le rendez-vous de la consultation est vérifié auprès de rendezvous-service.</span>
+            </label>
+          }
           @if (!estMedecin()) {
             <label class="text-sm font-medium text-ink-600">Médecin ID
               <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" placeholder="medecin-karim" name="medecinId" [(ngModel)]="saisie.medecinId" required>
@@ -527,7 +539,10 @@ export class OrdonnancesPage {
   /** Catalogue des médicaments sensibles (medicament-service) : un médicament sensible se CHOISIT ici, son id est celui du catalogue. */
   protected readonly catalogueSensible = signal<MedicamentCatalogue[]>([]);
   protected readonly utilisateur = this.auth.utilisateur;
-  protected readonly saisie = { patientId: null as string | null, medecinId: null as string | null };
+  protected readonly saisie = { patientId: null as string | null, medecinId: null as string | null, consultationId: null as number | null };
+
+  /** Consultations du patient choisi (dossier-service), pour rattacher l'ordonnance à l'une d'elles */
+  protected readonly consultationsDuPatient = signal<ConsultationChoix[]>([]);
   protected readonly lignes: LigneSaisie[] = [this.nouvelleLigne()];
   protected readonly ordonnances = signal<Ordonnance[]>([]);
   protected readonly patients = signal<string[]>([]);
@@ -813,8 +828,28 @@ export class OrdonnancesPage {
     this.succes.set('');
     this.saisie.patientId = patientId;
     this.saisie.medecinId = this.medecinConnecte() ?? this.saisie.medecinId;
+    this.chargerConsultationsDuPatient(patientId);
     this.lignes.splice(0, this.lignes.length, this.nouvelleLigne());
     this.creationOrdonnance.set(true);
+  }
+
+  /** Consultations du patient (les plus récentes d'abord) ; un médecin ne voit que les siennes. */
+  protected chargerConsultationsDuPatient(patientId: string | null) {
+    this.saisie.consultationId = null;
+    this.consultationsDuPatient.set([]);
+    if (!patientId) return;
+    const medecinId = this.medecinConnecte();
+    this.http.get<{ consultations?: ConsultationChoix[] }>(`/api/dossiers/patient/${encodeURIComponent(patientId)}`).subscribe({
+      next: dossier => {
+        if (this.saisie.patientId !== patientId) return;
+        const liste = (dossier.consultations ?? [])
+          .filter(c => !medecinId || c.medecinId === medecinId)
+          .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+        this.consultationsDuPatient.set(liste);
+        this.saisie.consultationId = liste[0]?.id ?? null;
+      },
+      error: () => this.consultationsDuPatient.set([])
+    });
   }
 
   protected fermerCreation() {
@@ -975,6 +1010,7 @@ export class OrdonnancesPage {
     const request: OrdonnanceRequest = {
       patientId,
       medecinId: this.saisie.medecinId,
+      ...(this.ordonnanceEnEdition() === null && this.saisie.consultationId !== null ? { consultationId: this.saisie.consultationId } : {}),
       lignes: this.lignes.map(ligne => ({
         medicamentId: ligne.medicamentId!,
         nomMedicament: ligne.nomMedicament,
@@ -1040,4 +1076,13 @@ interface MedicamentCatalogue {
   nomCommercial: string;
   dci: string;
   categorie: string;
+}
+
+/** Consultation proposée dans le formulaire d'ordonnance (dossier-service) */
+interface ConsultationChoix {
+  id: number;
+  medecinId: string;
+  date: string;
+  motif: string;
+  rendezVousId?: number | null;
 }

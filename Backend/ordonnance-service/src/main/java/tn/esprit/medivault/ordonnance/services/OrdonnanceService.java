@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import tn.esprit.medivault.ordonnance.clients.DossierClient;
+import tn.esprit.medivault.ordonnance.clients.RendezvousClient;
 
 import tn.esprit.medivault.ordonnance.dto.*;
 import tn.esprit.medivault.ordonnance.entity.*;
@@ -35,17 +36,30 @@ public class OrdonnanceService {
     private final DossierClient dossierClient;
     private final RabbitTemplate rabbitTemplate;
     private final ApplicationEventPublisher evenements;
+    private final RendezvousClient rendezvousClient;
 
     public OrdonnanceService(OrdonnanceRepository repository, DossierClient dossierClient, RabbitTemplate rabbitTemplate,
-                             ApplicationEventPublisher evenements) {
+                             ApplicationEventPublisher evenements, RendezvousClient rendezvousClient) {
         this.repository = repository;
         this.dossierClient = dossierClient;
         this.rabbitTemplate = rabbitTemplate;
         this.evenements = evenements;
+        this.rendezvousClient = rendezvousClient;
     }
 
     @Transactional
     public OrdonnanceResponseDTO creer(OrdonnanceRequestDTO request) {
+        // 1) Appel synchrone rendezvous-service : la consultation de l'ordonnance doit venir d'un rendez-vous
+        //    de ce patient avec ce médecin (sinon 409). Service en panne : EN_ATTENTE_VERIFICATION.
+        if (request.getConsultationId() != null) {
+            try {
+                verifierRendezVousDeLaConsultation(request);
+            } catch (ServiceIndisponibleException e) {
+                return saveEnAttente(request);
+            }
+        }
+
+        // 2) Appel synchrone dossier-service : allergies du patient
         List<String> allergies;
         try {
             allergies = dossierClient.getAllergies(request.getPatientId()).getAllergies();
@@ -210,6 +224,22 @@ public class OrdonnanceService {
             log.warn("Statut de l'ordonnance {} enregistré, mais événement non envoyé : RabbitMQ indisponible",
                     o.getCode(), e);
         }
+    }
+
+    private void verifierRendezVousDeLaConsultation(OrdonnanceRequestDTO request) {
+        Long consultationId = request.getConsultationId();
+        RendezVousDTO rdv = rendezvousClient.getRendezVousParConsultation(consultationId);
+        if (rdv == null || !java.util.Objects.equals(request.getPatientId(), rdv.getPatientId())) {
+            throw new RendezVousInvalideException("Le rendez-vous de la consultation " + consultationId
+                    + " ne concerne pas le patient " + request.getPatientId() + " : ordonnance refusée");
+        }
+        if (request.getMedecinId() != null && !request.getMedecinId().equals(rdv.getProfessionnelId())) {
+            throw new RendezVousInvalideException("Le rendez-vous de la consultation " + consultationId
+                    + " a eu lieu avec " + rdv.getProfessionnelId() + ", pas avec " + request.getMedecinId()
+                    + " : ordonnance refusée");
+        }
+        log.info("Consultation {} vérifiée : rendez-vous {} ({}) du patient {} avec {}",
+                consultationId, rdv.getId(), rdv.getStatut(), rdv.getPatientId(), rdv.getProfessionnelId());
     }
 
     private OrdonnanceResponseDTO saveEnAttente(OrdonnanceRequestDTO request) {

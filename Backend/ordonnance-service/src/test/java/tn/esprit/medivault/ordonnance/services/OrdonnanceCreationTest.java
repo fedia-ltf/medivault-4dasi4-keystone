@@ -40,6 +40,7 @@ class OrdonnanceCreationTest {
     @Mock private DossierClient dossierClient;
     @Mock private RabbitTemplate rabbitTemplate;
     @Mock private ApplicationEventPublisher evenements;
+    @Mock private tn.esprit.medivault.ordonnance.clients.RendezvousClient rendezvousClient;
     @InjectMocks private OrdonnanceService service;
 
     private static OrdonnanceRequestDTO demande(String nomMedicament) {
@@ -73,6 +74,66 @@ class OrdonnanceCreationTest {
 
         assertThat(service.creer(demande("Doliprane")).getStatut()).isEqualTo("EN_ATTENTE_VERIFICATION");
         verifyNoInteractions(rabbitTemplate);
+    }
+
+    // ---- appel synchrone rendezvous-service : rendez-vous associé à la consultation ----
+
+    private static OrdonnanceRequestDTO demandeAvecConsultation(Long consultationId) {
+        return new OrdonnanceRequestDTO("patient-ahmed", "medecin-karim", consultationId,
+                List.of(new LigneOrdonnanceDTO(1L, "Doliprane", "1 cp/jour", 5, 1)));
+    }
+
+    @Test
+    void creation_consultationAvecRendezVousDuPatientEtDuMedecin_validee() {
+        when(rendezvousClient.getRendezVousParConsultation(12L))
+                .thenReturn(new tn.esprit.medivault.ordonnance.dto.RendezVousDTO(3L, "patient-ahmed", "medecin-karim", "TERMINE", 12L));
+        when(dossierClient.getAllergies("patient-ahmed")).thenReturn(new AllergieResponseDTO("patient-ahmed", List.of()));
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.creer(demandeAvecConsultation(12L)).getStatut()).isEqualTo("VALIDEE");
+    }
+
+    @Test
+    void creation_consultationSansRendezVous_refusee() {
+        when(rendezvousClient.getRendezVousParConsultation(99L)).thenThrow(
+                new tn.esprit.medivault.ordonnance.exceptions.RendezVousInvalideException("Aucun rendez-vous associé à la consultation 99"));
+
+        assertThatThrownBy(() -> service.creer(demandeAvecConsultation(99L)))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.RendezVousInvalideException.class);
+        verify(repository, never()).save(any(Ordonnance.class));
+        verifyNoInteractions(dossierClient, rabbitTemplate);
+    }
+
+    @Test
+    void creation_rendezVousDUnAutreMedecin_refusee() {
+        when(rendezvousClient.getRendezVousParConsultation(12L))
+                .thenReturn(new tn.esprit.medivault.ordonnance.dto.RendezVousDTO(3L, "patient-ahmed", "medecin-autre", "TERMINE", 12L));
+
+        assertThatThrownBy(() -> service.creer(demandeAvecConsultation(12L)))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.RendezVousInvalideException.class)
+                .hasMessageContaining("medecin-autre");
+        verify(repository, never()).save(any(Ordonnance.class));
+    }
+
+    @Test
+    void creation_rendezvousServiceEnPanne_enAttenteDeVerification() {
+        when(rendezvousClient.getRendezVousParConsultation(12L)).thenThrow(new ServiceIndisponibleException("arrêté"));
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.creer(demandeAvecConsultation(12L)).getStatut()).isEqualTo("EN_ATTENTE_VERIFICATION");
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void repli_rendezvous404_refus_injoignable_indisponible() {
+        Request requete = Request.create(Request.HttpMethod.GET, "/x", Map.of(), null, StandardCharsets.UTF_8, null);
+        FeignException introuvable = new FeignException.NotFound("404", requete, null, Map.of());
+        var fabrique = new tn.esprit.medivault.ordonnance.clients.RendezvousClientFallbackFactory();
+
+        assertThatThrownBy(() -> fabrique.create(introuvable).getRendezVousParConsultation(5L))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.RendezVousInvalideException.class);
+        assertThatThrownBy(() -> fabrique.create(new ConnectException("refus")).getRendezVousParConsultation(5L))
+                .isInstanceOf(ServiceIndisponibleException.class);
     }
 
     @Test

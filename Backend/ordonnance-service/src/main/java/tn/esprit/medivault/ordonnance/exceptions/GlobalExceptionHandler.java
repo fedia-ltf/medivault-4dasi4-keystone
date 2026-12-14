@@ -30,6 +30,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
 
+    @ExceptionHandler(OrdonnanceNonAnnulableException.class)
+    public ProblemDetail handleNonAnnulable(OrdonnanceNonAnnulableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Annulation impossible");
+        return problem;
+    }
+
     @ExceptionHandler(RendezVousInvalideException.class)
     public ProblemDetail handleRendezVousInvalide(RendezVousInvalideException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

@@ -21,6 +21,8 @@ public class RabbitConfig {
     public static final String ROUTING_KEY_VENTE_SENSIBLE = "vente.sensible.enregistree";
     /** Publié quand le statut d'une ordonnance change (pharmacien, délivrance) : consommé par dossier-service. */
     public static final String ROUTING_KEY_STATUT_MODIFIE = "ordonnance.statut.modifie";
+    /** Publié quand le médecin annule une ordonnance : consommé par dossier-service et notification-service. */
+    public static final String ROUTING_KEY_ANNULEE = "ordonnance.annulee";
 
     @Bean
     public TopicExchange medivaultExchange() {

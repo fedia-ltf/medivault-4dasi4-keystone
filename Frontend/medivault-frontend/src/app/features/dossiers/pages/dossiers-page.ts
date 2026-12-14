@@ -55,7 +55,8 @@ export class DossiersPage {
       EN_ATTENTE_VERIFICATION: 'En attente de vérification',
       PARTIELLEMENT_DELIVREE: 'Partiellement délivrée',
       DELIVREE: 'Délivrée',
-      EXPIREE: 'Expirée'
+      EXPIREE: 'Expirée',
+      ANNULEE: 'Annulée'
     } as Record<string, string>)[statut ?? ''] ?? 'Statut inconnu';
   }
 
@@ -67,7 +68,8 @@ export class DossiersPage {
       EN_ATTENTE_VERIFICATION: 'bg-amber-50 text-amber-700 border-amber-200',
       PARTIELLEMENT_DELIVREE: 'bg-violet-50 text-violet-700 border-violet-200',
       DELIVREE: 'bg-sky-50 text-sky-700 border-sky-200',
-      EXPIREE: 'bg-rose-50 text-rose-700 border-rose-200'
+      EXPIREE: 'bg-rose-50 text-rose-700 border-rose-200',
+      ANNULEE: 'bg-ink-100 text-ink-500 border-ink-200 line-through'
     } as Record<string, string>)[statut ?? ''] ?? 'bg-ink-50 text-ink-600 border-ink-200';
   }
 

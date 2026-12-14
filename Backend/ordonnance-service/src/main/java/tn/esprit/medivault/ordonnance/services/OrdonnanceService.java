@@ -11,6 +11,7 @@ import tn.esprit.medivault.ordonnance.clients.RendezvousClient;
 import tn.esprit.medivault.ordonnance.dto.*;
 import tn.esprit.medivault.ordonnance.entity.*;
 import tn.esprit.medivault.ordonnance.exceptions.*;
+import tn.esprit.medivault.ordonnance.messaging.OrdonnanceAnnuleeEvent;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeEvent;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeMail;
 import org.springframework.context.ApplicationEventPublisher;
@@ -134,6 +135,10 @@ public class OrdonnanceService {
     public OrdonnanceResponseDTO modifier(Long ordonnanceId, OrdonnanceRequestDTO request) {
         Ordonnance ordonnance = repository.findById(ordonnanceId)
                 .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        if (ordonnance.getStatut() == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + ordonnance.getCode()
+                    + " est annulée : elle ne peut plus être modifiée.");
+        }
 
         ordonnance.setPatientId(request.getPatientId());
         ordonnance.setMedecinId(request.getMedecinId());
@@ -142,6 +147,46 @@ public class OrdonnanceService {
         ajouterLignes(ordonnance, request);
 
         return toDto(repository.save(ordonnance));
+    }
+
+    /**
+     * Annulation par le médecin prescripteur d'une ordonnance pas encore délivrée.
+     * Communication asynchrone : publie OrdonnanceAnnulee (ordonnance.annulee) vers dossier-service et
+     * notification-service. Si RabbitMQ est arrêté, l'annulation reste enregistrée.
+     */
+    @Transactional
+    public OrdonnanceResponseDTO annuler(Long ordonnanceId, String medecinId, String motif) {
+        Ordonnance o = repository.findById(ordonnanceId)
+                .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        StatutOrdonnance actuel = statutEffectif(o, LocalDate.now());
+        if (actuel == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + o.getCode() + " est déjà annulée.");
+        }
+        if (actuel == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'ordonnance " + o.getCode() + " a expiré le "
+                    + o.getDateExpiration() + " : elle ne peut plus être annulée.");
+        }
+        if (actuel == StatutOrdonnance.DELIVREE || actuel == StatutOrdonnance.PARTIELLEMENT_DELIVREE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + o.getCode()
+                    + " a déjà été délivrée (même partiellement) : elle ne peut plus être annulée.");
+        }
+        if (medecinId != null && !medecinId.equals(o.getMedecinId())) {
+            throw new OrdonnanceNonAnnulableException("Seul le médecin prescripteur (" + o.getMedecinId()
+                    + ") peut annuler l'ordonnance " + o.getCode() + ".");
+        }
+        o.setStatut(StatutOrdonnance.ANNULEE);
+        Ordonnance saved = repository.save(o);
+
+        String motifPropre = motif == null || motif.isBlank() ? null : motif.trim();
+        OrdonnanceAnnuleeEvent event = new OrdonnanceAnnuleeEvent(saved.getId(), saved.getCode(), saved.getPatientId(),
+                saved.getMedecinId(), motifPropre, LocalDateTime.now());
+        try {
+            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY_ANNULEE, event);
+            log.info("Ordonnance {} annulée : événement OrdonnanceAnnulee publié", saved.getCode());
+        } catch (AmqpException e) {
+            log.warn("Ordonnance {} annulée, mais événement non envoyé : RabbitMQ indisponible", saved.getCode(), e);
+        }
+        return toDto(saved);
     }
 
     @Transactional
@@ -192,6 +237,14 @@ public class OrdonnanceService {
     public OrdonnanceResponseDTO modifierStatut(Long ordonnanceId, StatutOrdonnance statut) {
         Ordonnance ordonnance = repository.findById(ordonnanceId)
                 .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        if (ordonnance.getStatut() == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + ordonnance.getCode()
+                    + " a été annulée par le médecin : son état ne peut plus être modifié.");
+        }
+        if (statut == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("Seul le médecin prescripteur annule une ordonnance"
+                    + " (action « Annuler l'ordonnance »).");
+        }
         if (statut == StatutOrdonnance.EXPIREE) {
             throw new OrdonnanceExpireeException("L'expiration est automatique : l'ordonnance " + ordonnance.getCode()
                     + " passera « Expirée » d'elle-même après le " + ordonnance.getDateExpiration() + ".");

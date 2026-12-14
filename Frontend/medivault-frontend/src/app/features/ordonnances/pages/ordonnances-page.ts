@@ -329,6 +329,8 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
 
                   @if (ordonnance.statut === 'EXPIREE') {
                     <p class="mt-4 text-xs font-semibold text-rose-600">Expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} : plus modifiable.</p>
+                  } @else if (ordonnance.statut === 'ANNULEE') {
+                    <p class="mt-4 text-xs font-semibold text-ink-600">Annulée par le médecin : à ne pas délivrer.</p>
                   } @else if (!ordonnance.statutModifieParPharmacien) {
                     <div class="mt-4 flex gap-2">
                       <select class="flex-1 rounded-xl border border-ink-100 bg-white px-3 py-2 text-sm text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
@@ -459,6 +461,11 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                 Ordonnance expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} (3 mois après sa rédaction) :
                 elle ne peut plus être délivrée ni modifiée. Une nouvelle ordonnance est nécessaire.
               </p>
+            } @else if (ordonnance.statut === 'ANNULEE') {
+              <p class="mt-5 rounded-2xl border border-ink-200 bg-ink-50 px-4 py-3 text-sm text-ink-700">
+                Ordonnance annulée par le médecin : elle ne peut plus être délivrée ni modifiée.
+                Le dossier médical et le patient ont été prévenus (événement OrdonnanceAnnulee).
+              </p>
             } @else if (estPharmacien() && !ordonnance.statutModifieParPharmacien) {
               <section class="mt-5 rounded-2xl border border-amber-100 bg-amber-50/70 p-4">
                 <p class="text-sm font-semibold text-ink-800">Modifier l’état de l’ordonnance</p>
@@ -483,6 +490,24 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               <p class="mt-5 rounded-2xl border border-ink-100 bg-ink-50 px-4 py-3 text-sm text-ink-500">
                 L’état a déjà été modifié par le pharmacien et ne peut plus être changé.
               </p>
+            }
+            @if (annulable(ordonnance)) {
+              <section class="mt-5 rounded-2xl border border-rose-100 bg-rose-50/60 p-4">
+                <p class="text-sm font-semibold text-ink-800">Annuler l’ordonnance</p>
+                <p class="mt-1 text-xs text-ink-500">Possible tant qu’elle n’a pas été délivrée. Le patient est notifié et le dossier médical mis à jour.</p>
+                <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <label class="flex-1 text-sm font-medium text-ink-600">
+                    Motif (facultatif)
+                    <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none focus:border-rose-300 focus:ring-4 focus:ring-rose-200/40"
+                           type="text" name="motifAnnulation" maxlength="200" placeholder="Ex. erreur de posologie"
+                           [ngModel]="motifAnnulation()" (ngModelChange)="motifAnnulation.set($event)">
+                  </label>
+                  <button class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          type="button" [disabled]="chargement()" (click)="annulerOrdonnance(ordonnance)">
+                    {{ chargement() ? 'Annulation...' : 'Annuler l’ordonnance' }}
+                  </button>
+                </div>
+              </section>
             }
             <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               @if (!estPatient() && !estPharmacien()) {
@@ -575,7 +600,8 @@ export class OrdonnancesPage {
     { value: 'VALIDEE', label: 'Validées' },
     { value: 'PARTIELLEMENT_DELIVREE', label: 'Partielles' },
     { value: 'DELIVREE', label: 'Délivrées' },
-    { value: 'EXPIREE', label: 'Expirées' }
+    { value: 'EXPIREE', label: 'Expirées' },
+    { value: 'ANNULEE', label: 'Annulées' }
   ];
   protected readonly mesPatientsIds = signal<string[]>([]);
   protected readonly statuts = [
@@ -583,10 +609,11 @@ export class OrdonnancesPage {
     { value: 'VALIDEE', label: 'Validée' },
     { value: 'PARTIELLEMENT_DELIVREE', label: 'Partiellement délivrée' },
     { value: 'DELIVREE', label: 'Délivrée' },
-    { value: 'EXPIREE', label: 'Expirée' }
+    { value: 'EXPIREE', label: 'Expirée' },
+    { value: 'ANNULEE', label: 'Annulée' }
   ];
-  /** « Expirée » n'est jamais choisi à la main : l'ordonnance expire d'elle-même à sa date d'expiration. */
-  protected readonly statutsModifiables = this.statuts.filter(s => s.value !== 'EXPIREE');
+  /** « Expirée » n'est jamais choisi à la main (expiration automatique) ; « Annulée » est réservé au médecin. */
+  protected readonly statutsModifiables = this.statuts.filter(s => s.value !== 'EXPIREE' && s.value !== 'ANNULEE');
   protected readonly estPatient = () => this.auth.utilisateur()?.role === 'PATIENT';
   protected readonly estMedecin = () => this.auth.utilisateur()?.role === 'MEDECIN';
   protected readonly estPharmacien = () => this.auth.utilisateur()?.role === 'PHARMACIEN';
@@ -640,6 +667,7 @@ export class OrdonnancesPage {
       VALIDEE: 'bg-emerald-50 text-emerald-700',
       EN_ATTENTE_VERIFICATION: 'bg-amber-50 text-amber-700',
       EXPIREE: 'bg-rose-50 text-rose-700',
+      ANNULEE: 'bg-ink-100 text-ink-500 line-through',
       PARTIELLEMENT_DELIVREE: 'bg-violet-50 text-violet-700',
       DELIVREE: 'bg-sky-50 text-sky-700'
     }[statut] ?? 'bg-ink-100 text-ink-600';
@@ -908,6 +936,36 @@ export class OrdonnancesPage {
 
   protected fermerDetails() {
     this.ordonnanceSelectionnee.set(null);
+  }
+
+  /** Motif saisi dans le détail avant d'annuler */
+  protected readonly motifAnnulation = signal('');
+
+  /** Le médecin prescripteur peut annuler tant que l'ordonnance n'est pas délivrée (ni expirée, ni annulée). */
+  protected annulable(ordonnance: Ordonnance): boolean {
+    return this.estMedecin() && ordonnance.medecinId === this.medecinConnecte()
+      && (ordonnance.statut === 'EN_ATTENTE_VERIFICATION' || ordonnance.statut === 'VALIDEE');
+  }
+
+  protected annulerOrdonnance(ordonnance: Ordonnance) {
+    if (!confirm(`Annuler définitivement l’ordonnance ${ordonnance.code} ? Elle ne pourra plus être délivrée.`)) return;
+    this.chargement.set(true);
+    this.erreur.set('');
+    this.succes.set('');
+    const motif = this.motifAnnulation().trim() || null;
+    this.api.annuler(ordonnance.id, motif).subscribe({
+      next: updated => {
+        this.chargement.set(false);
+        this.motifAnnulation.set('');
+        this.ordonnanceSelectionnee.set(updated);
+        this.ordonnances.update(liste => liste.map(item => item.id === updated.id ? updated : item));
+        this.succes.set(`${updated.code} annulée : ${this.nomPatient(updated.patientId)} est prévenu et son dossier médical est mis à jour.`);
+      },
+      error: (e: { error?: { detail?: string } }) => {
+        this.chargement.set(false);
+        this.erreur.set(e.error?.detail ?? 'L’annulation a été refusée par le serveur.');
+      }
+    });
   }
 
   protected modifierStatut(ordonnance: Ordonnance) {

@@ -32,6 +32,9 @@ public class RabbitConfig {
     public static final String QUEUE_ORDONNANCE_STATUT = "dossier.ordonnance-statut";
     public static final String ROUTING_KEY_ORDONNANCE_STATUT = "ordonnance.statut.modifie";
 
+    public static final String QUEUE_ORDONNANCE_ANNULEE = "dossier.ordonnance-annulee";
+    public static final String ROUTING_KEY_ORDONNANCE_ANNULEE = "ordonnance.annulee";
+
     public static final String QUEUE_RESULTAT_DISPONIBLE = "dossier.resultat-disponible";
     public static final String ROUTING_KEY_RESULTAT_DISPONIBLE = "resultat.disponible";
 
@@ -111,6 +114,16 @@ public class RabbitConfig {
     @Bean
     public Binding ordonnanceStatutBinding() {
         return BindingBuilder.bind(ordonnanceStatutQueue()).to(medivaultEventsExchange()).with(ROUTING_KEY_ORDONNANCE_STATUT);
+    }
+
+    @Bean
+    public Queue ordonnanceAnnuleeQueue() {
+        return QueueBuilder.durable(QUEUE_ORDONNANCE_ANNULEE).build();
+    }
+
+    @Bean
+    public Binding ordonnanceAnnuleeBinding() {
+        return BindingBuilder.bind(ordonnanceAnnuleeQueue()).to(medivaultEventsExchange()).with(ROUTING_KEY_ORDONNANCE_ANNULEE);
     }
 
     @Bean

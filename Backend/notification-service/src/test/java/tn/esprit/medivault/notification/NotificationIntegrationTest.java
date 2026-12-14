@@ -422,6 +422,18 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void ordonnanceAnnulee_previentLePatient() {
+        ordonnanceUserListener.onOrdonnanceAnnulee(new tn.esprit.medivault.notification.event.OrdonnanceAnnuleeEvent(
+                12L, "ORD-2026-0012", "patient-annule", "medecin-karim", "Erreur de posologie",
+                LocalDateTime.of(2026, 12, 14, 20, 50)), "ann-1");
+
+        var patient = notificationService.listerPourDestinataire("patient-annule", false, false, null);
+        assertThat(patient).hasSize(1);
+        assertThat(patient.get(0).titre()).isEqualTo("Ordonnance annulée");
+        assertThat(patient.get(0).message()).contains("ORD-2026-0012", "medecin-karim", "Erreur de posologie");
+    }
+
+    @Test
     void visiteDemandee_previentLePharmacien() {
         when(userClient.trouverParId("patient-demande")).thenReturn(new UtilisateurSummaryResponse(
                 "patient-demande", "Ben Ali", "Ahmed", "ahmed.benali@medivault.tn", "PATIENT", true));

@@ -34,6 +34,11 @@ export class OrdonnanceService {
     return this.http.delete<void>(`${this.url}/${id}`);
   }
 
+  /** Annulation par le médecin : ordonnance-service publie l'événement OrdonnanceAnnulee (RabbitMQ). */
+  annuler(id: number, motif: string | null): Observable<Ordonnance> {
+    return this.http.put<Ordonnance>(`${this.url}/${id}/annuler`, { motif });
+  }
+
   modifierStatut(id: number, statut: string): Observable<Ordonnance> {
     return this.http.patch<Ordonnance>(
       `${this.url}/${id}/statut?statut=${encodeURIComponent(statut)}`,

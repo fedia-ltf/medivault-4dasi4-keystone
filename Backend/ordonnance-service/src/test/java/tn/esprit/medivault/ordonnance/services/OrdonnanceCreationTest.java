@@ -136,6 +136,70 @@ class OrdonnanceCreationTest {
                 .isInstanceOf(ServiceIndisponibleException.class);
     }
 
+    // ---- annulation : événement asynchrone OrdonnanceAnnulee ----
+
+    private Ordonnance ordonnance(StatutOrdonnance statut) {
+        Ordonnance o = new Ordonnance();
+        o.setId(7L);
+        o.setCode("ORD-2026-0007");
+        o.setPatientId("patient-ahmed");
+        o.setMedecinId("medecin-karim");
+        o.setStatut(statut);
+        o.setDateExpiration(LocalDate.now().plusMonths(3));
+        when(repository.findById(7L)).thenReturn(java.util.Optional.of(o));
+        return o;
+    }
+
+    @Test
+    void annulation_parLeMedecinPrescripteur_annuleeEtPubliee() {
+        ordonnance(StatutOrdonnance.VALIDEE);
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.annuler(7L, "medecin-karim", "Erreur de posologie").getStatut()).isEqualTo("ANNULEE");
+        verify(rabbitTemplate).convertAndSend(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.ROUTING_KEY_ANNULEE),
+                argThat((Object e) -> e instanceof tn.esprit.medivault.ordonnance.messaging.OrdonnanceAnnuleeEvent ev
+                        && "ORD-2026-0007".equals(ev.getCode()) && "Erreur de posologie".equals(ev.getMotif())));
+    }
+
+    @Test
+    void annulation_ordonnanceDejaDelivree_refusee() {
+        ordonnance(StatutOrdonnance.PARTIELLEMENT_DELIVREE);
+
+        assertThatThrownBy(() -> service.annuler(7L, "medecin-karim", null))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.OrdonnanceNonAnnulableException.class)
+                .hasMessageContaining("délivrée");
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void annulation_parUnAutreMedecin_refusee() {
+        ordonnance(StatutOrdonnance.VALIDEE);
+
+        assertThatThrownBy(() -> service.annuler(7L, "medecin-sami", null))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.OrdonnanceNonAnnulableException.class)
+                .hasMessageContaining("prescripteur");
+        verify(repository, never()).save(any(Ordonnance.class));
+    }
+
+    @Test
+    void annulation_rabbitMqArrete_annulationGardee() {
+        ordonnance(StatutOrdonnance.EN_ATTENTE_VERIFICATION);
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+        doThrow(new org.springframework.amqp.AmqpConnectException(new ConnectException("arrêté")))
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class));
+
+        assertThat(service.annuler(7L, null, null).getStatut()).isEqualTo("ANNULEE");
+    }
+
+    @Test
+    void pharmacien_neModifiePasUneOrdonnanceAnnulee() {
+        ordonnance(StatutOrdonnance.ANNULEE);
+
+        assertThatThrownBy(() -> service.modifierStatut(7L, StatutOrdonnance.DELIVREE))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.OrdonnanceNonAnnulableException.class);
+        verify(repository, never()).save(any(Ordonnance.class));
+    }
+
     @Test
     void repli_patientSansDossier404_aucuneAllergie_pasUnePanne() {
         Request requete = Request.create(Request.HttpMethod.GET, "/x", Map.of(), null, StandardCharsets.UTF_8, null);

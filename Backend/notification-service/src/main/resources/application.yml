@@ -102,6 +102,7 @@ medivault:
       dlq: notification.dlq
       utilisateur-cree: notification.utilisateur-cree
       ordonnance-creee: notification.ordonnance-creee
+      ordonnance-annulee: notification.ordonnance-annulee
       analyse-affectee: notification.analyse-affectee
       resultat-disponible: notification.resultat-disponible
       pharmacie-sanction: notification.pharmacie-sanction
@@ -127,6 +128,7 @@ medivault:
       dlq: notification.dlq
       utilisateur-cree: utilisateur.cree
       ordonnance-creee: ordonnance.creee
+      ordonnance-annulee: ordonnance.annulee
       analyse-affectee: analyse.affectee
       resultat-disponible: resultat.disponible
       pharmacie-sanction: pharmacie.sanction

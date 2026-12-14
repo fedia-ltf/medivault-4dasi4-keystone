@@ -90,6 +90,10 @@ public class RabbitMQConfig {
     @Value("${medivault.rabbitmq.routing-keys.infirmier-affecte:visite.infirmier.affecte}")
     private String rkInfirmierAffecte;
 
+    @Value("${medivault.rabbitmq.queues.ordonnance-annulee:notification.ordonnance-annulee}")
+    private String qOrdonnanceAnnulee;
+    @Value("${medivault.rabbitmq.routing-keys.ordonnance-annulee:ordonnance.annulee}")
+    private String rkOrdonnanceAnnulee;
     @Value("${medivault.rabbitmq.queues.visite-demandee:notification.visite-demandee}")
     private String qVisiteDemandee;
     @Value("${medivault.rabbitmq.routing-keys.visite-demandee:visite.demandee}")
@@ -180,6 +184,7 @@ public class RabbitMQConfig {
         Map<String, String> queueRouting = Map.ofEntries(
                 Map.entry(qUtilisateurCree, rkUtilisateurCree),
                 Map.entry(qOrdonnanceCreee, rkOrdonnanceCreee),
+                Map.entry(qOrdonnanceAnnulee, rkOrdonnanceAnnulee),
                 Map.entry(qAnalyseAffectee, rkAnalyseAffectee),
                 Map.entry(qResultatDisponible, rkResultatDisponible),
                 Map.entry(qPharmacieSanction, rkPharmacieSanction),

@@ -1,0 +1,110 @@
+package tn.esprit.medivault.ordonnance.services;
+
+import feign.FeignException;
+import feign.Request;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.context.ApplicationEventPublisher;
+import tn.esprit.medivault.ordonnance.clients.DossierClient;
+import tn.esprit.medivault.ordonnance.clients.DossierClientFallbackFactory;
+import tn.esprit.medivault.ordonnance.dto.AllergieResponseDTO;
+import tn.esprit.medivault.ordonnance.dto.LigneOrdonnanceDTO;
+import tn.esprit.medivault.ordonnance.dto.OrdonnanceRequestDTO;
+import tn.esprit.medivault.ordonnance.entity.Ordonnance;
+import tn.esprit.medivault.ordonnance.entity.StatutOrdonnance;
+import tn.esprit.medivault.ordonnance.exceptions.ConflitMedicamentException;
+import tn.esprit.medivault.ordonnance.exceptions.ServiceIndisponibleException;
+import tn.esprit.medivault.ordonnance.messaging.RabbitConfig;
+import tn.esprit.medivault.ordonnance.repository.OrdonnanceRepository;
+
+import java.net.ConnectException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/** Création (contrôle des allergies, panne de dossier-service), repli 404 et expiration des ordonnances. */
+@ExtendWith(MockitoExtension.class)
+class OrdonnanceCreationTest {
+
+    @Mock private OrdonnanceRepository repository;
+    @Mock private DossierClient dossierClient;
+    @Mock private RabbitTemplate rabbitTemplate;
+    @Mock private ApplicationEventPublisher evenements;
+    @InjectMocks private OrdonnanceService service;
+
+    private static OrdonnanceRequestDTO demande(String nomMedicament) {
+        return new OrdonnanceRequestDTO("patient-ahmed", "medecin-karim", null,
+                List.of(new LigneOrdonnanceDTO(1L, nomMedicament, "1 injection/jour", 7, 3)));
+    }
+
+    @Test
+    void creation_sansAllergie_valideeEtPubliee() {
+        when(dossierClient.getAllergies("patient-ahmed")).thenReturn(new AllergieResponseDTO("patient-ahmed", List.of()));
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.creer(demande("Subutex 8 mg (buprénorphine)")).getStatut()).isEqualTo("VALIDEE");
+        verify(rabbitTemplate).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("ordonnance.creee"), any(Object.class));
+    }
+
+    @Test
+    void creation_allergieALaMolecule_refusee_memeSansAccents() {
+        when(dossierClient.getAllergies("patient-ahmed"))
+                .thenReturn(new AllergieResponseDTO("patient-ahmed", List.of("Buprenorphine")));
+
+        assertThatThrownBy(() -> service.creer(demande("Subutex 8 mg (buprénorphine)")))
+                .isInstanceOf(ConflitMedicamentException.class);
+        verify(repository, never()).save(any(Ordonnance.class));
+    }
+
+    @Test
+    void creation_dossierServiceEnPanne_enAttenteDeVerification() {
+        when(dossierClient.getAllergies("patient-ahmed")).thenThrow(new ServiceIndisponibleException("arrêté"));
+        when(repository.save(any(Ordonnance.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.creer(demande("Doliprane")).getStatut()).isEqualTo("EN_ATTENTE_VERIFICATION");
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void repli_patientSansDossier404_aucuneAllergie_pasUnePanne() {
+        Request requete = Request.create(Request.HttpMethod.GET, "/x", Map.of(), null, StandardCharsets.UTF_8, null);
+        FeignException introuvable = new FeignException.NotFound("404", requete, null, Map.of());
+
+        AllergieResponseDTO r = new DossierClientFallbackFactory().create(introuvable).getAllergies("patient-nouveau");
+
+        assertThat(r.getAllergies()).isEmpty();
+    }
+
+    @Test
+    void repli_dossierServiceInjoignable_serviceIndisponible() {
+        assertThatThrownBy(() -> new DossierClientFallbackFactory().create(new ConnectException("refus")).getAllergies("p"))
+                .isInstanceOf(ServiceIndisponibleException.class);
+    }
+
+    @Test
+    void expiration_ordonnancePerimee_passeExpireeEtPubliee() {
+        Ordonnance o = new Ordonnance();
+        o.setId(9L);
+        o.setCode("ORD-2026-0009");
+        o.setPatientId("patient-ahmed");
+        o.setStatut(StatutOrdonnance.VALIDEE);
+        o.setDateExpiration(LocalDate.now().minusDays(1));
+        when(repository.findByStatutInAndDateExpirationBefore(anyCollection(), any(LocalDate.class))).thenReturn(List.of(o));
+
+        int nombre = service.expirerOrdonnances(LocalDate.now());
+
+        assertThat(nombre).isEqualTo(1);
+        assertThat(o.getStatut()).isEqualTo(StatutOrdonnance.EXPIREE);
+        verify(rabbitTemplate).convertAndSend(eq(RabbitConfig.EXCHANGE), eq(RabbitConfig.ROUTING_KEY_STATUT_MODIFIE), any(Object.class));
+    }
+}

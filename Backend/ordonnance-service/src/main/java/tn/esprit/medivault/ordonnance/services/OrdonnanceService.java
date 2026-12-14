@@ -231,10 +231,34 @@ public class OrdonnanceService {
                 .filter(l -> l.getNomMedicament() != null)
                 .filter(l -> allergies.stream()
                         .filter(a -> a != null && !a.isBlank())
-                        .anyMatch(a -> l.getNomMedicament().toLowerCase(Locale.ROOT)
-                                .contains(a.trim().toLowerCase(Locale.ROOT))))
+                        .anyMatch(a -> normaliser(l.getNomMedicament()).contains(normaliser(a))))
                 .map(l -> l.getNomMedicament() + " : allergie déclarée dans le dossier du patient")
                 .toList();
+    }
+
+    /** « Pénicilline » = « penicilline » : minuscules, sans accents ni espaces superflus. */
+    static String normaliser(String texte) {
+        String sansAccents = java.text.Normalizer.normalize(texte.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        return sansAccents.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    /**
+     * Ordonnances périmées : celles dont la date d'expiration est passée et qui sont encore utilisables
+     * (en attente, validées, partiellement délivrées) passent EXPIREE ; le statut est publié pour dossier-service.
+     */
+    @Transactional
+    public int expirerOrdonnances(LocalDate aujourdhui) {
+        List<Ordonnance> perimees = repository.findByStatutInAndDateExpirationBefore(
+                List.of(StatutOrdonnance.EN_ATTENTE_VERIFICATION, StatutOrdonnance.VALIDEE,
+                        StatutOrdonnance.PARTIELLEMENT_DELIVREE), aujourdhui);
+        for (Ordonnance o : perimees) {
+            o.setStatut(StatutOrdonnance.EXPIREE);
+            repository.save(o);
+            publierStatut(o);
+        }
+        if (!perimees.isEmpty()) log.info("{} ordonnance(s) passée(s) EXPIREE", perimees.size());
+        return perimees.size();
     }
 
     private String prochainCode() {

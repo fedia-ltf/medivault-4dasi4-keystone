@@ -639,9 +639,14 @@ export class OrdonnancesPage {
     ligne.nomMedicament = '';
   }
 
-  /** Le nom vient du catalogue : l'ordonnance et medicament-service parlent du même médicament. */
+  /**
+   * Le nom vient du catalogue : l'ordonnance et medicament-service parlent du même médicament.
+   * La molécule (DCI) est ajoutée au nom, « Subutex 8 mg (buprénorphine) » : le contrôle d'allergie
+   * d'ordonnance-service la reconnaît aussi bien que le nom commercial.
+   */
   protected choisirSensible(ligne: LigneSaisie, id: number | null) {
-    ligne.nomMedicament = this.sensibleDuCatalogue(id)?.nomCommercial ?? '';
+    const m = this.sensibleDuCatalogue(id);
+    ligne.nomMedicament = !m ? '' : m.dci?.trim() ? `${m.nomCommercial} (${m.dci.trim()})` : m.nomCommercial;
   }
 
   /**

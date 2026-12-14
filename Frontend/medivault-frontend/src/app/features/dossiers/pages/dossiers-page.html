@@ -182,12 +182,58 @@
             </p>
           </div>
         </div>
-        <span class="chip bg-emerald-50 text-emerald-700 border border-emerald-200">
-          <mv-icon name="shield-check" [size]="14" class="mr-1 inline" /> Dossier Actif
-        </span>
+        <div class="flex items-center gap-2">
+          @if (estMedecin() && !editionInfos()) {
+            <button type="button" class="btn btn-soft px-3 py-1.5 text-xs" (click)="ouvrirInfos(d)">
+              <mv-icon name="edit" [size]="13" /> Modifier groupe sanguin, allergies, antécédents
+            </button>
+          }
+          <span class="chip bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <mv-icon name="shield-check" [size]="14" class="mr-1 inline" /> Dossier Actif
+          </span>
+        </div>
       </div>
     </div>
 
+    @if (editionInfos()) {
+      <!-- Saisie par le médecin : ces allergies sont vérifiées par ordonnance-service avant chaque ordonnance -->
+      <form class="grid gap-5 p-6 md:grid-cols-3" (ngSubmit)="enregistrerInfos(d)">
+        <label class="text-sm font-medium text-ink-600">Groupe sanguin
+          <select class="field mt-1" name="groupeSanguin" [(ngModel)]="infos.groupeSanguin">
+            @for (g of groupesSanguins; track g.valeur) { <option [value]="g.valeur">{{ g.libelle }}</option> }
+          </select>
+        </label>
+        <div class="text-sm font-medium text-ink-600">Allergies
+          <div class="mt-1 flex gap-2">
+            <input class="field" name="nouvelleAllergie" [(ngModel)]="infos.nouvelleAllergie"
+                   placeholder="ex. pénicilline, buprénorphine" (keydown.enter)="$event.preventDefault(); ajouterAllergie()">
+            <button type="button" class="btn btn-soft px-3 text-sm" (click)="ajouterAllergie()">Ajouter</button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            @for (a of infos.allergies; track a; let i = $index) {
+              <span class="chip border border-amber-200/80 bg-amber-100/70 font-medium text-amber-900">
+                {{ a }}
+                <button type="button" class="ml-1 text-amber-700 hover:text-rose-600" (click)="retirerAllergie(i)" [attr.aria-label]="'Retirer ' + a">×</button>
+              </span>
+            } @empty {
+              <span class="text-xs italic text-ink-400">Aucune allergie.</span>
+            }
+          </div>
+          <p class="mt-2 text-xs text-ink-400">Une ordonnance contenant un de ces médicaments (nom ou molécule) sera refusée.</p>
+        </div>
+        <label class="text-sm font-medium text-ink-600">Antécédents médicaux
+          <textarea class="field mt-1" rows="4" name="antecedents" [(ngModel)]="infos.antecedents"
+                    placeholder="ex. diabète de type 2, appendicectomie (2019)"></textarea>
+        </label>
+        @if (erreurInfos()) { <p class="text-sm text-rose-600 md:col-span-3" role="alert">{{ erreurInfos() }}</p> }
+        <div class="flex gap-3 md:col-span-3">
+          <button class="btn btn-primary px-5 py-2.5 text-sm" type="submit" [disabled]="enregistrementInfos()">
+            {{ enregistrementInfos() ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+          <button class="btn btn-soft px-5 py-2.5 text-sm" type="button" (click)="editionInfos.set(false)">Annuler</button>
+        </div>
+      </form>
+    } @else {
     <div class="grid gap-6 p-6 md:grid-cols-3">
       <!-- Groupe Sanguin -->
       <div class="rounded-2xl border border-ink-100 bg-gradient-to-br from-white to-ink-50/40 p-5">
@@ -195,7 +241,7 @@
           <mv-icon name="heart" [size]="15" class="text-rose-500" /> Groupe sanguin
         </div>
         <div class="mt-3 flex items-baseline gap-2">
-          <span class="font-display text-4xl font-bold text-rose-600">{{ d.groupeSanguin || 'Inconnu' }}</span>
+          <span class="font-display text-4xl font-bold text-rose-600">{{ libelleGroupe(d.groupeSanguin) }}</span>
           <span class="text-xs text-ink-400">Système ABO/Rh</span>
         </div>
       </div>
@@ -233,6 +279,7 @@
         </p>
       </div>
     </div>
+    }
   </section>
 
   <!-- ================= Ordonnances (ordonnance-service : création, validation et délivrance par la pharmacie) ================= -->

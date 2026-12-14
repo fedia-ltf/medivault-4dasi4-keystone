@@ -135,7 +135,7 @@ export class DossiersPage {
     const totalConsultations = this.totalElements();
 
     return [
-      { label: 'Groupe sanguin', texte: d?.groupeSanguin || '—', icon: 'heart', ton: 'from-rose-50 to-white text-rose-600' },
+      { label: 'Groupe sanguin', texte: this.libelleGroupe(d?.groupeSanguin), icon: 'heart', ton: 'from-rose-50 to-white text-rose-600' },
       { label: 'Allergies connues', valeur: nbAllergies, icon: 'alert', ton: 'from-amber-50 to-white text-amber-600' },
       { label: 'Consultations', valeur: totalConsultations, icon: 'stethoscope', ton: 'from-aqua-50 to-white text-aqua-600' },
       { label: 'Page', texte: totalConsultations > 0 ? `${this.pageCourante() + 1}/${this.totalPages()}` : '—', icon: 'activity', ton: 'from-sky-50 to-white text-sky-600' }
@@ -163,6 +163,19 @@ export class DossiersPage {
 
   // ---------- Notifications ----------
   protected toast = signal<string | null>(null);
+
+  // ---------- Informations médicales (groupe sanguin, allergies, antécédents) : saisies par le médecin ----------
+  protected readonly groupesSanguins = [
+    { valeur: 'A_POSITIF', libelle: 'A+' }, { valeur: 'A_NEGATIF', libelle: 'A−' },
+    { valeur: 'B_POSITIF', libelle: 'B+' }, { valeur: 'B_NEGATIF', libelle: 'B−' },
+    { valeur: 'AB_POSITIF', libelle: 'AB+' }, { valeur: 'AB_NEGATIF', libelle: 'AB−' },
+    { valeur: 'O_POSITIF', libelle: 'O+' }, { valeur: 'O_NEGATIF', libelle: 'O−' },
+    { valeur: 'INCONNU', libelle: 'Inconnu' }
+  ];
+  protected readonly editionInfos = signal(false);
+  protected readonly erreurInfos = signal('');
+  protected readonly enregistrementInfos = signal(false);
+  protected infos = { groupeSanguin: 'INCONNU', allergies: [] as string[], antecedents: '', nouvelleAllergie: '' };
 
   // ---------- Téléchargement PDF ----------
   protected pdfEnCours = signal<boolean>(false);
@@ -541,6 +554,52 @@ export class DossiersPage {
         this.pdfEnCours.set(false);
         const f = this.api.formaterErreur(err);
         this.erreurPdf.set(f.detail || f.message);
+      }
+    });
+  }
+
+  // =========================================================
+  // INFORMATIONS MÉDICALES (médecin)
+  // =========================================================
+
+  protected libelleGroupe(valeur: string | null | undefined): string {
+    return this.groupesSanguins.find(g => g.valeur === valeur)?.libelle ?? 'Inconnu';
+  }
+
+  protected ouvrirInfos(d: Dossier) {
+    this.infos = { groupeSanguin: d.groupeSanguin || 'INCONNU', allergies: [...(d.allergies ?? [])],
+                   antecedents: d.antecedents ?? '', nouvelleAllergie: '' };
+    this.erreurInfos.set('');
+    this.editionInfos.set(true);
+  }
+
+  protected ajouterAllergie() {
+    const a = this.infos.nouvelleAllergie.trim();
+    if (a && !this.infos.allergies.some(x => x.toLowerCase() === a.toLowerCase())) this.infos.allergies.push(a);
+    this.infos.nouvelleAllergie = '';
+  }
+
+  protected retirerAllergie(index: number) {
+    this.infos.allergies.splice(index, 1);
+  }
+
+  /** PUT /dossiers/{id}/informations-medicales : ordonnance-service lira ces allergies avant chaque ordonnance. */
+  protected enregistrerInfos(d: Dossier) {
+    this.ajouterAllergie();                         // une allergie tapée mais pas encore ajoutée compte aussi
+    this.enregistrementInfos.set(true);
+    this.api.modifierInformationsMedicales(d.id, {
+      medecinId: this.medecinConnecteId(), groupeSanguin: this.infos.groupeSanguin,
+      allergies: this.infos.allergies, antecedents: this.infos.antecedents
+    }).subscribe({
+      next: (maj: Dossier) => {
+        this.enregistrementInfos.set(false);
+        this.editionInfos.set(false);
+        this.dossier.set({ ...d, groupeSanguin: maj.groupeSanguin, allergies: maj.allergies, antecedents: maj.antecedents });
+        this.afficherToast('Informations médicales enregistrées');
+      },
+      error: (e: { status?: number; error?: { detail?: string } }) => {
+        this.enregistrementInfos.set(false);
+        this.erreurInfos.set(e.error?.detail ?? (e.status === 0 ? 'dossier-service ne répond pas.' : 'Enregistrement refusé.'));
       }
     });
   }

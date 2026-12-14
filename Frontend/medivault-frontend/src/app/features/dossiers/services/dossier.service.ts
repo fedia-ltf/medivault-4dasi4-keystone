@@ -52,6 +52,16 @@ export class DossierService {
   }
 
   /**
+   * Le médecin renseigne groupe sanguin, allergies et antécédents (accès ACTIF au dossier requis)
+   * PUT /dossiers/{id}/informations-medicales
+   */
+  modifierInformationsMedicales(dossierId: number, infos: {
+    medecinId: string; groupeSanguin: string; allergies: string[]; antecedents: string;
+  }): Observable<Dossier> {
+    return this.http.put<Dossier>(`${this.baseUrl}/${dossierId}/informations-medicales`, infos);
+  }
+
+  /**
    * Ajoute une nouvelle consultation médicale à un dossier
    * POST /dossiers/{id}/consultations
    */

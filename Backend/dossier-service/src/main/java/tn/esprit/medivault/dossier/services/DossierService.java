@@ -218,6 +218,41 @@ public class DossierService {
     }
 
     /**
+     * Le médecin renseigne groupe sanguin, allergies et antécédents. Mêmes règles que pour les consultations :
+     * médecin existant et actif (OpenFeign -> user-service) et accès ACTIF au dossier (donné par un rendez-vous confirmé).
+     * Allergies nettoyées : sans vide ni doublon (casse ignorée).
+     */
+    @Transactional
+    public DossierResponse modifierInformationsMedicales(Long dossierId, InformationsMedicalesRequest req) {
+        verifierMedecin(req.medecinId());
+        Dossier dossier = dossierRepository.findById(dossierId)
+                .orElseThrow(() -> new DossierNotFoundException("Aucun dossier trouvé avec l'id : " + dossierId));
+        if (!accesDossierRepository.existsByDossierIdAndProfessionnelIdAndStatut(
+                dossierId, req.medecinId(), StatutAcces.ACTIF)) {
+            throw new AccesRefuseException(
+                    "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
+        }
+        if (req.groupeSanguin() != null) dossier.setGroupeSanguin(req.groupeSanguin());
+        if (req.allergies() != null) {
+            java.util.Map<String, String> uniques = new java.util.LinkedHashMap<>();
+            req.allergies().stream()
+                    .filter(a -> a != null && !a.isBlank())
+                    .map(String::trim)
+                    .forEach(a -> uniques.putIfAbsent(a.toLowerCase(java.util.Locale.ROOT), a));
+            dossier.getAllergies().clear();
+            dossier.getAllergies().addAll(uniques.values());
+        }
+        if (req.antecedents() != null) {
+            dossier.setAntecedents(req.antecedents().isBlank() ? null : req.antecedents().trim());
+        }
+        Dossier saved = dossierRepository.save(dossier);
+        List<ConsultationResponse> consultations = consultationRepository
+                .findByDossierIdOrderByDateDesc(saved.getId()).stream()
+                .map(dossierMapper::toConsultationResponse).toList();
+        return dossierMapper.toDossierResponse(saved, consultations);
+    }
+
+    /**
      * Contrat « dossier -> user : le professionnel existe et est actif ? », vérifié avant toute autre règle.
      * Introuvable, inactif ou autre rôle que MEDECIN : 403. user-service indisponible : 503 (fallback Feign).
      */

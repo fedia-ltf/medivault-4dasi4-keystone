@@ -25,4 +25,9 @@ public final class ExterneDtos {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Utilisateur(String id, boolean actif) {
     }
+
+    // dossier-service : GET /api/dossiers/patient/{id}/allergies
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Allergies(String patientId, List<String> allergies) {
+    }
 }

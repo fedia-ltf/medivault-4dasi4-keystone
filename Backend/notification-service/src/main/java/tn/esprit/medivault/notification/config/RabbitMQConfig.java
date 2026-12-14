@@ -70,6 +70,11 @@ public class RabbitMQConfig {
     @Value("${medivault.rabbitmq.routing-keys.quota-bientot-epuise}")
     private String rkQuotaEpuise;
 
+    @Value("${medivault.rabbitmq.queues.quota-redistribue:notification.quota-redistribue}")
+    private String qQuotaRedistribue;
+    @Value("${medivault.rabbitmq.routing-keys.quota-redistribue:quota.redistribue}")
+    private String rkQuotaRedistribue;
+
     @Value("${medivault.rabbitmq.queues.soin-realise}")
     private String qSoinRealise;
     @Value("${medivault.rabbitmq.routing-keys.soin-realise}")
@@ -184,6 +189,7 @@ public class RabbitMQConfig {
                 Map.entry(qResultatDisponible, rkResultatDisponible),
                 Map.entry(qPharmacieSanction, rkPharmacieSanction),
                 Map.entry(qQuotaEpuise, rkQuotaEpuise),
+                Map.entry(qQuotaRedistribue, rkQuotaRedistribue),
                 Map.entry(qSoinRealise, rkSoinRealise),
                 Map.entry(qMesureAlerte, rkMesureAlerte),
                 Map.entry(qPlanSuiviCree, rkPlanSuiviCree),

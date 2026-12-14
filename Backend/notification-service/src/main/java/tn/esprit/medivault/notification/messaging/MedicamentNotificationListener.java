@@ -6,6 +6,7 @@ import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import tn.esprit.medivault.notification.event.QuotaBientotEpuiseEvent;
+import tn.esprit.medivault.notification.event.QuotaRedistribueEvent;
 import tn.esprit.medivault.notification.event.SanctionPharmacieEvent;
 
 @Component
@@ -26,5 +27,12 @@ public class MedicamentNotificationListener {
             QuotaBientotEpuiseEvent event,
             @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         processor.traiterQuotaBientotEpuise(event, messageId);
+    }
+
+    @RabbitListener(queues = "${medivault.rabbitmq.queues.quota-redistribue:notification.quota-redistribue}")
+    public void onQuotaRedistribue(
+            QuotaRedistribueEvent event,
+            @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        processor.traiterQuotaRedistribue(event, messageId);
     }
 }

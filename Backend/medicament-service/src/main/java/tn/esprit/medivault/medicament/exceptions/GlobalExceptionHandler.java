@@ -34,6 +34,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     // 409 : doublon, ou opération impossible dans l'état actuel
+    @ExceptionHandler(AccesRefuseException.class)
+    public ProblemDetail handleAccesRefuse(AccesRefuseException ex) {
+        return probleme(HttpStatus.FORBIDDEN, "Accès refusé", ex.getMessage());
+    }
+
     @ExceptionHandler(ConflitException.class)
     public ProblemDetail handleConflit(ConflitException ex) {
         return probleme(HttpStatus.CONFLICT, "Conflit", ex.getMessage());

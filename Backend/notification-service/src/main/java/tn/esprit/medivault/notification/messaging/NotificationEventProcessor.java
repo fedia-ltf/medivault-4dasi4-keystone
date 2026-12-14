@@ -279,6 +279,35 @@ public class NotificationEventProcessor {
         enregistrerSiNouveau(cle, "QuotaBientotEpuise", cibles);
     }
 
+    /** Simulation de crise approuvée : le pharmacien est prévenu que son quota du mois a changé. */
+    @Transactional
+    public void traiterQuotaRedistribue(QuotaRedistribueEvent e, String messageId) {
+        if (e == null || blank(e.pharmacieId())) {
+            return;
+        }
+        String cle = cleAvecFallback("QUOTA_REDISTRIBUE", null, messageId,
+                e.simulationId() + ":" + e.pharmacieId() + ":" + e.medicamentId());
+        boolean hausse = e.nouveauQuota() > e.ancienQuota();
+        String msg = "Votre quota de « " + nonBlankOr(e.medicamentNom(), "#" + e.medicamentId()) + " » ce mois-ci passe de "
+                + e.ancienQuota() + " à " + e.nouveauQuota() + " boîte(s), après une redistribution décidée par l'administration ("
+                + nonBlankOr(e.motif(), "simulation de crise") + ").";
+        enregistrerSiNouveau(cle, "QuotaRedistribue", List.of(new CreerNotificationCommand(
+                e.pharmacieId(),
+                "PHARMACIEN",
+                CategorieNotification.MEDICAMENT,
+                "QuotaRedistribue",
+                "medicament-service",
+                hausse ? "Quota augmenté" : "Quota ajusté",
+                msg,
+                hausse ? PrioriteNotification.NORMALE : PrioriteNotification.HAUTE,
+                "MEDICAMENT",
+                val(e.medicamentId()),
+                null,
+                cle,
+                true
+        )));
+    }
+
     @Transactional
     public void traiterSoinRealise(SoinRealiseEvent e, String messageId) {
         if (e == null || blank(e.patientId())) {

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import tn.esprit.medivault.medicament.events.QuotaBientotEpuise;
+import tn.esprit.medivault.medicament.events.QuotaRedistribue;
 import tn.esprit.medivault.medicament.events.SanctionPharmacie;
 import tn.esprit.medivault.medicament.events.VenteSensibleEnregistree;
 
@@ -18,6 +19,7 @@ import tn.esprit.medivault.medicament.events.VenteSensibleEnregistree;
 //   SanctionPharmacie         (pharmacie.sanction)         -> notification-service
 // Plus une alerte propre à ce service :
 //   QuotaBientotEpuise        (quota.bientot.epuise)       -> notification-service (quota utilisé à 80 %)
+//   QuotaRedistribue          (quota.redistribue)          -> notification-service (simulation de crise approuvée)
 // AFTER_COMMIT : le message part seulement une fois la vente (ou l'avertissement) réellement enregistrée en base.
 @Component
 @RequiredArgsConstructor
@@ -38,6 +40,9 @@ public class EvenementsPublisher {
     @Value("${medivault.rabbitmq.routing-key.quota-bientot-epuise}")
     private String cleAlerteQuota;
 
+    @Value("${medivault.rabbitmq.routing-key.quota-redistribue:quota.redistribue}")
+    private String cleRedistribution;
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void surVente(VenteSensibleEnregistree evenement) {
         publier(cleVente, evenement);
@@ -51,6 +56,11 @@ public class EvenementsPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void surAlerteQuota(QuotaBientotEpuise evenement) {
         publier(cleAlerteQuota, evenement);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void surRedistribution(QuotaRedistribue evenement) {
+        publier(cleRedistribution, evenement);
     }
 
     private void publier(String cle, Object evenement) {

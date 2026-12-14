@@ -39,6 +39,7 @@ import java.util.List;
 //     RG1 : ordonnance VALIDEE avec ce médicament ....... sinon 409 + 1 avertissement
 //     RG2 : quota du mois suffisant ..................... sinon 409 + 1 avertissement
 //     RG3 : au 2e avertissement, le quota passe SUSPENDUE (événement SanctionPharmacie)
+//     allergie du patient (dossier-service) ............. 409, sans avertissement (ce n'est pas une faute de la pharmacie)
 //   Tout va bien : vente enregistrée (201), quota mis à jour, événement VenteSensibleEnregistree.
 @Service
 @RequiredArgsConstructor
@@ -66,6 +67,16 @@ public class VenteService {
             return ResultatVente.refus(HttpStatus.FORBIDDEN, "Pharmacie inactive", motif, null);
         }
         OrdonnanceVerifiee ordonnance = verification.ordonnance(requete.ordonnanceCode().trim().toUpperCase());
+        // Sécurité patient : le dossier médical signale-t-il une allergie à ce médicament ?
+        if (ordonnance != null && ordonnance.valide()) {
+            String allergie = allergieConcernee(verification.allergies(ordonnance.patientId()), medicament);
+            if (allergie != null) {
+                String motif = "Le dossier du patient signale une allergie (« " + allergie + " ») incompatible avec "
+                        + medicament.getNomCommercial() + " : contactez le médecin prescripteur.";
+                tracer(medicament, pharmacieId, requete, MotifRefus.ALLERGIE_PATIENT, motif);
+                return ResultatVente.refus(HttpStatus.CONFLICT, "Allergie du patient", motif, null);
+            }
+        }
         return transaction.execute(statut -> enregistrer(requete, medicament, pharmacieId, ordonnance));
     }
 
@@ -115,6 +126,33 @@ public class VenteService {
         evenements.publishEvent(new VenteSensibleEnregistree(ordonnance.id(), requete.medicamentId(),
                 requete.quantite(), pharmacieId, vente.getDate()));
         return ResultatVente.accepte(VenteDtos.Reponse.de(vente));
+    }
+
+    // L'allergie qui concerne ce médicament (nom commercial ou DCI, sans tenir compte des accents ni des majuscules), ou null
+    static String allergieConcernee(List<String> allergies, MedicamentSensible medicament) {
+        if (allergies == null || allergies.isEmpty()) {
+            return null;
+        }
+        String nom = normaliser(medicament.getNomCommercial());
+        String dci = normaliser(medicament.getDci());
+        for (String allergie : allergies) {
+            String a = normaliser(allergie);
+            if (a.length() < 3) {
+                continue;
+            }
+            if (nom.contains(a) || dci.contains(a) || (!nom.isEmpty() && a.contains(nom)) || (dci.length() >= 3 && a.contains(dci))) {
+                return allergie.trim();
+            }
+        }
+        return null;
+    }
+
+    private static String normaliser(String texte) {
+        if (texte == null) {
+            return "";
+        }
+        return java.text.Normalizer.normalize(texte, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(java.util.Locale.ROOT).trim();
     }
 
     // RG1 : renvoie la raison du refus, ou null si l'ordonnance justifie la vente

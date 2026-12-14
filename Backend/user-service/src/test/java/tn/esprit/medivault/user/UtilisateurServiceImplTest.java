@@ -132,4 +132,21 @@ class UtilisateurServiceImplTest {
 
         assertThat(service.creer(demande).adresse()).isEqualTo("8 rue Ibn Khaldoun");
     }
+
+    @Test
+    void desactiverUnePharmacie_publieLeChangementDeStatut() {
+        Professionnel pharmacie = new Professionnel();
+        pharmacie.setId("ph-1");
+        pharmacie.setKeycloakId("kc-1");
+        pharmacie.setRole(Role.PHARMACIEN);
+        pharmacie.setNomEtablissement("Pharmacie du Lac");
+        when(repository.findById("ph-1")).thenReturn(java.util.Optional.of(pharmacie));
+        when(repository.save(any(Utilisateur.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.changerStatut("ph-1", false);
+
+        verify(keycloak).definirActif("kc-1", false);
+        verify(publisher).publierStatutModifie(new tn.esprit.medivault.user.dto.UtilisateurStatutModifieEvent(
+                "ph-1", "PHARMACIEN", false, "Pharmacie du Lac"));
+    }
 }

@@ -11,4 +11,9 @@
       <router-outlet />
     </main>
   </div>
+
+  <!-- Simulateur de crise : bouton flottant en bas à droite, administrateur seulement -->
+  @if (auth.hasRole('ADMIN')) {
+    <mv-simulateur-crise />
+  }
 </div>

@@ -7,6 +7,7 @@ import tn.esprit.medivault.user.clients.KeycloakAdminClient;
 import tn.esprit.medivault.user.dto.UtilisateurCreeEvent;
 import tn.esprit.medivault.user.dto.UtilisateurRequest;
 import tn.esprit.medivault.user.dto.UtilisateurResponse;
+import tn.esprit.medivault.user.dto.UtilisateurStatutModifieEvent;
 import tn.esprit.medivault.user.entities.Professionnel;
 import tn.esprit.medivault.user.entities.Role;
 import tn.esprit.medivault.user.entities.TypeProfessionnel;
@@ -80,7 +81,14 @@ public class UtilisateurServiceImpl implements IUtilisateurService {
         Utilisateur utilisateur = charger(id);
         keycloakAdminClient.definirActif(utilisateur.getKeycloakId(), actif);
         utilisateur.setActif(actif);
-        return UtilisateurResponse.from(utilisateurRepository.save(utilisateur));
+        Utilisateur enregistre = utilisateurRepository.save(utilisateur);
+        // Communication asynchrone : medicament-service réagit à la désactivation d'une pharmacie
+        String nom = enregistre instanceof Professionnel p && p.getNomEtablissement() != null && !p.getNomEtablissement().isBlank()
+                ? p.getNomEtablissement()
+                : ((enregistre.getPrenom() == null ? "" : enregistre.getPrenom() + " ") + (enregistre.getNom() == null ? "" : enregistre.getNom())).trim();
+        eventPublisher.publierStatutModifie(new UtilisateurStatutModifieEvent(enregistre.getId(),
+                enregistre.getRole() == null ? null : enregistre.getRole().name(), actif, nom));
+        return UtilisateurResponse.from(enregistre);
     }
 
     private Utilisateur charger(String id) {

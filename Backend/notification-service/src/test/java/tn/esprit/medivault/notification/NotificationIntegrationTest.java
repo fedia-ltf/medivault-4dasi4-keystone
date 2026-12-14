@@ -167,6 +167,19 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void quotaRedistribue_previentLePharmacienUneSeuleFois() {
+        var event = new tn.esprit.medivault.notification.event.QuotaRedistribueEvent(
+                7L, "pharmacie-centrale", 5L, "Morphine", 40, 90, "Fermeture de la pharmacie 2", LocalDateTime.now());
+        medicamentListener.onQuotaRedistribue(event, "qr-1");
+        medicamentListener.onQuotaRedistribue(event, "qr-1");   // même message reçu deux fois
+
+        var notifs = notificationService.listerPourDestinataire("pharmacie-centrale", false, false, CategorieNotification.MEDICAMENT);
+        assertThat(notifs).hasSize(1);
+        assertThat(notifs.get(0).typeEvenement()).isEqualTo("QuotaRedistribue");
+        assertThat(notifs.get(0).message()).contains("40").contains("90").contains("Morphine");
+    }
+
+    @Test
     void concurrenceSimultaneeIdempotenceCreeUneSeuleNotificationSansDlq() throws Exception {
         UUID eventId = UUID.randomUUID();
         WaitlistSlotProposedEvent event = new WaitlistSlotProposedEvent(

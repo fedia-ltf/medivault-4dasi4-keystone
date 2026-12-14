@@ -6,5 +6,6 @@ public enum MotifRefus {
     AUCUN_QUOTA,               // aucun quota attribué à cette pharmacie pour ce médicament ce mois-ci
     PHARMACIE_SUSPENDUE,       // quota suspendu après 2 avertissements (RG3)
     ORDONNANCE_NON_JUSTIFIEE,  // RG1 : ordonnance introuvable, non validée, sans ce médicament ou quantité dépassée
-    QUOTA_EPUISE               // RG2 : quota du mois insuffisant
+    QUOTA_EPUISE,              // RG2 : quota du mois insuffisant
+    ALLERGIE_PATIENT           // le dossier du patient (dossier-service) signale une allergie à ce médicament
 }

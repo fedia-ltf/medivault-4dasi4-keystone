@@ -137,7 +137,7 @@ export class MedicamentsAdminPage {
   protected refusRecents = computed(() => this.s.refus().slice(0, 10));
   protected libelleMotif(m: MotifRefus) {
     return { PHARMACIE_INACTIVE: 'Pharmacie inactive', AUCUN_QUOTA: 'Aucun quota', PHARMACIE_SUSPENDUE: 'Pharmacie suspendue',
-      ORDONNANCE_NON_JUSTIFIEE: 'Ordonnance non justifiée', QUOTA_EPUISE: 'Quota épuisé' }[m];
+      ORDONNANCE_NON_JUSTIFIEE: 'Ordonnance non justifiée', QUOTA_EPUISE: 'Quota épuisé', ALLERGIE_PATIENT: 'Allergie du patient' }[m];
   }
   protected tonRisque(n: NiveauRisque) { return n === 'ELEVE' ? 'bg-rose-50 text-rose-700' : n === 'MOYEN' ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'; }
   protected libelleRisque(n: NiveauRisque) { return { FAIBLE: 'Faible', MOYEN: 'À surveiller', ELEVE: 'Risque élevé' }[n]; }

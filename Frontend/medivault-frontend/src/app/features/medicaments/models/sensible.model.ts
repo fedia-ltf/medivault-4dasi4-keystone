@@ -118,7 +118,7 @@ export interface RisquePharmacie {
   suspensions: number; tauxConsommation: number; raisons: string[];
 }
 
-export type MotifRefus = 'PHARMACIE_INACTIVE' | 'AUCUN_QUOTA' | 'PHARMACIE_SUSPENDUE' | 'ORDONNANCE_NON_JUSTIFIEE' | 'QUOTA_EPUISE';
+export type MotifRefus = 'PHARMACIE_INACTIVE' | 'AUCUN_QUOTA' | 'PHARMACIE_SUSPENDUE' | 'ORDONNANCE_NON_JUSTIFIEE' | 'QUOTA_EPUISE' | 'ALLERGIE_PATIENT';
 /** GET /tentatives-refusees : une vente refusée (qui, quoi, quand, pourquoi) */
 export interface TentativeRefusee {
   id: number; pharmacieId: number; medicamentId: number; medicamentNom: string; ordonnanceCode: string;

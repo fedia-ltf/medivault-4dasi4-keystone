@@ -7,6 +7,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tn.esprit.medivault.user.dto.UtilisateurCreeEvent;
+import tn.esprit.medivault.user.dto.UtilisateurStatutModifieEvent;
 
 @Component
 @RequiredArgsConstructor
@@ -21,6 +22,9 @@ public class UserEventPublisher {
     @Value("${medivault.rabbitmq.routing-key.utilisateur-cree}")
     private String routingKeyUtilisateurCree;
 
+    @Value("${medivault.rabbitmq.routing-key.utilisateur-statut-modifie:utilisateur.statut.modifie}")
+    private String routingKeyStatutModifie;
+
     public void publierUtilisateurCree(UtilisateurCreeEvent event) {
         try {
             rabbitTemplate.convertAndSend(exchange, routingKeyUtilisateurCree, event);
@@ -28,6 +32,16 @@ public class UserEventPublisher {
         } catch (AmqpException e) {
             // RabbitMQ arrêté : le compte reste créé, on trace l'échec
             log.error("Échec de publication de UtilisateurCree ({}) : {}", event, e.getMessage());
+        }
+    }
+
+    public void publierStatutModifie(UtilisateurStatutModifieEvent event) {
+        try {
+            rabbitTemplate.convertAndSend(exchange, routingKeyStatutModifie, event);
+            log.info("Événement UtilisateurStatutModifie publié : {}", event);
+        } catch (AmqpException e) {
+            // RabbitMQ arrêté : le changement de statut reste enregistré
+            log.error("Échec de publication de UtilisateurStatutModifie ({}) : {}", event, e.getMessage());
         }
     }
 }

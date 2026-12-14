@@ -259,4 +259,26 @@ class VenteApiTests extends ApiTestBase {
         mvc.perform(delete("/api/ventes/{id}", id)).andExpect(status().isMethodNotAllowed());
         mvc.perform(put("/api/ventes/{id}", id).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isMethodNotAllowed());
     }
+
+    // dossier-service (simulé) : patient-6 (ordonnance ORD-2026-0106) est allergique à la morphine
+    @Test
+    void allergieDuPatient_venteRefuseeSansAvertissement() throws Exception {
+        MedicamentSensible morphine = medicament("Morphine 10 mg", Categorie.STUPEFIANT);
+        MedicamentSensible subutex = medicament("Subutex 8 mg", Categorie.STUPEFIANT);
+        Attribution quota = quota("1", morphine, 50);
+        quota("1", subutex, 50);
+
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0106", morphine.getId(), 2)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Allergie du patient"))
+                .andExpect(jsonPath("$.detail").value(containsString("Morphine")));
+        Attribution apres = recharger(quota);
+        assertEquals(0, apres.getQuantiteVendue());
+        assertEquals(0, apres.getAvertissements(), "ce n'est pas une faute de la pharmacie");
+        assertEquals("ALLERGIE_PATIENT", tentatives.findAll().get(0).getMotif().name());
+
+        // le même patient peut recevoir un autre médicament
+        mvc.perform(post("/api/ventes").contentType(MediaType.APPLICATION_JSON).content(json("1", "ORD-2026-0106", subutex.getId(), 2)))
+                .andExpect(status().isCreated());
+    }
 }

@@ -106,6 +106,7 @@ medivault:
       resultat-disponible: notification.resultat-disponible
       pharmacie-sanction: notification.pharmacie-sanction
       quota-bientot-epuise: notification.quota-bientot-epuise
+      quota-redistribue: notification.quota-redistribue
       soin-realise: notification.soin-realise
       mesure-alerte: notification.mesure-alerte
       plan-suivi-cree: notification.plan-suivi-cree
@@ -131,6 +132,7 @@ medivault:
       resultat-disponible: resultat.disponible
       pharmacie-sanction: pharmacie.sanction
       quota-bientot-epuise: quota.bientot.epuise
+      quota-redistribue: quota.redistribue
       soin-realise: soin.realise
       mesure-alerte: mesure.alerte
       plan-suivi-cree: plan.suivi.cree

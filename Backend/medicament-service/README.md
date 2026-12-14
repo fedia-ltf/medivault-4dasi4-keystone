@@ -44,6 +44,9 @@ mvn test                     # 69 tests
 | GET | `/tentatives-refusees` (`?pharmacieId=&medicamentId=&mois=&motif=`) | 200 | admin |
 | GET | `/risques` (`?mois=AAAA-MM&aSurveiller=true`) | 200 | admin |
 | GET | `/previsions` (`?pharmacieId=&medicamentId=&mois=`) · `/previsions/medicaments` | 200 | admin, médecin, patient |
+| POST | `/simulations` | 201 · 400 · 403 · 404 · 409 | admin (simulateur de crise) |
+| GET | `/simulations` · `/simulations/{id}` · `/simulations/en-attente` | 200 · 403 · 404 | admin |
+| POST | `/simulations/{id}/approuver` · `/simulations/{id}/rejeter` | 200 · 403 · 404 · 409 | admin |
 
 Erreurs au format *Problem Details* (`title`, `status`, `detail`). Un refus de vente ajoute `avertissements` et `suspendue`.
 
@@ -89,21 +92,35 @@ jours restants = reste ÷ rythme. Résultat : la date d'épuisement prévue et u
 Niveaux : `OK`, `A_SURVEILLER` (épuisé avant la fin du mois à ce rythme), `ALERTE` (80 % du quota utilisé ou plus), `EPUISE`.
 
 **Alerte à 80 %.** Quand une vente fait passer un quota de moins de 80 % à 80 % ou plus, le service publie **une seule fois**
-l'événement `QuotaBientotEpuise` (`quota.bientot.epuise`). Aucun autre service ne l'écoute encore : à voir avec le notification-service.
+l'événement `QuotaBientotEpuise` (`quota.bientot.epuise`). notification-service le transforme en notification (pharmacien et administrateur).
+
+## Simulateur de crise + redistribution des quotas (administrateur)
+
+Dans le front : bouton rond ⚡ en bas à droite (administrateur seulement), qui ouvre un panneau.
+
+1. **Scénario** : `HAUSSE_DEMANDE` (+X % sur la demande à venir), `FERMETURE_PHARMACIE` (ses patients vont ailleurs) ou `BAISSE_STOCK` (−X % du stock national), sur tous les médicaments, une catégorie ou un médicament.
+2. **Calcul, sans rien modifier** (statut `PROPOSEE`) : demande prévue de chaque quota du mois = vendu + rythme × jours restants ; on prend le surplus de ceux qui en ont trop pour le donner à ceux qui vont manquer, jamais sous ce qui est déjà vendu ; le total proposé est toujours égal au stock disponible. Résultat : ruptures et boîtes manquantes avant → après, une ligne par quota, des remarques.
+3. **Décision** : `approuver` applique les quotas et publie `quota.redistribue` (un message par pharmacie) → le pharmacien reçoit une notification ; `rejeter` ne change rien.
+4. **Automatique** : quand l'administrateur désactive le compte d'une pharmacie (user-service), une proposition « fermeture » est créée toute seule (pastille rouge sur le bouton).
+
+Le rôle vient de l'en-tête `X-User-Role` posé par la Gateway à partir du jeton Keycloak : un autre rôle reçoit 403.
+
+**Sécurité patient** : avant une vente, les allergies du dossier du patient (dossier-service) sont comparées au nom et à la DCI du médicament ; si l'une correspond, la vente est refusée (409, motif `ALLERGIE_PATIENT`), sans avertissement pour la pharmacie.
 
 ## Communications
 
 | | Détail |
 |---|---|
-| Synchrone | Feign → `ordonnance-service` `GET /api/ordonnances/code/{code}` · Feign → `user-service` `GET /api/utilisateurs/{id}` (champ `actif`) |
-| Asynchrone | publie `VenteSensibleEnregistree` (`vente.sensible.enregistree`), `SanctionPharmacie` (`pharmacie.sanction`) et `QuotaBientotEpuise` (`quota.bientot.epuise`) sur l'exchange `medivault.events` |
+| Synchrone | Feign → `ordonnance-service` `GET /api/ordonnances/code/{code}` et `GET /api/ordonnances/medicament/{id}?statut=` (boîtes prescrites pas encore délivrées, simulateur) · Feign → `user-service` `GET /api/utilisateurs/{id}` (champ `actif` : vente et pharmacies fermées du simulateur) · Feign → `dossier-service` `GET /api/dossiers/patient/{id}/allergies` (avant une vente) |
+| Asynchrone (publie) | `VenteSensibleEnregistree` (`vente.sensible.enregistree` → ordonnance-service), `SanctionPharmacie` (`pharmacie.sanction` → notification-service), `QuotaBientotEpuise` (`quota.bientot.epuise` → notification-service), `QuotaRedistribue` (`quota.redistribue` → notification-service) sur l'exchange `medivault.events` |
+| Asynchrone (consomme) | `utilisateur.statut.modifie` (user-service), file `medicament.utilisateur-statut` : pharmacie désactivée → proposition de redistribution |
 | Panne | Resilience4j + fallback → 503 ; RabbitMQ arrêté → la vente reste valide, l'échec est seulement journalisé |
 
 `medivault.integration.mode` dans `application.properties` :
 - `simule` (par défaut) : ordonnances et comptes fictifs, pour travailler seul (`ORD-2026-0101`, `ORD-2026-0102` valides ; `ORD-2026-0103` seulement les médicaments 1 et 3 ; `ORD-2026-0104` en attente ; `ORD-2026-0105` délivrée ; pharmacie `off-…` inactive).
 - `reel` : vrais appels Feign (Eureka, ordonnance-service et user-service lancés).
 
-Contrats vérifiés dans le code des autres services : `GET /api/ordonnances/code/{code}` (champs `id`, `code`, `patientId`, `statut`, `lignes[medicamentId, quantite]`) dans la branche `feature/ordonnance-service`, et `GET /api/utilisateurs/{id}` (champ `actif`) dans le user-service. Pas encore testés ensemble (il faut MongoDB pour le user-service). Personne n'écoute encore les événements publiés par ce service.
+Contrats vérifiés dans le code des autres services : `GET /api/ordonnances/code/{code}` (champs `id`, `code`, `patientId`, `statut`, `lignes[medicamentId, quantite]`) dans la branche `feature/ordonnance-service`, et `GET /api/utilisateurs/{id}` (champ `actif`) dans le user-service. Pas encore testés ensemble (il faut MongoDB pour le user-service).
 
 ## Docker
 
@@ -144,11 +161,12 @@ src/main/java/tn/esprit/medivault/medicament/
 ├─ entities/      MedicamentSensible, Attribution, VenteSensible, Categorie, StatutAttribution, YearMonthConverter
 ├─ repositories/  accès à la base (Spring Data JPA)
 ├─ dto/           objets échangés avec le client (Requete / Reponse)
-├─ services/      MedicamentSensibleService, AttributionService, VenteService (le cœur : RG1 à RG3)
-├─ controllers/   MedicamentSensibleController, AttributionController, VenteController, DisponibiliteController
-├─ clients/       OpenFeign vers ordonnance-service et user-service + plans B (fallback)
+├─ services/      MedicamentSensibleService, AttributionService, VenteService (le cœur : RG1 à RG3), SimulationService
+├─ simulation/    Redistribution : le calcul du simulateur de crise (fonctions pures, testées seules)
+├─ controllers/   MedicamentSensibleController, AttributionController, VenteController, DisponibiliteController, SimulationController
+├─ clients/       OpenFeign vers ordonnance-service, user-service et dossier-service + plans B (fallback)
 ├─ verification/  VerificationExterne : version réelle (Feign) ou simulée
-├─ messaging/     EvenementsPublisher (RabbitMQ)  ·  events/ : les 2 événements
+├─ messaging/     EvenementsPublisher (RabbitMQ), StatutUtilisateurListener (consomme)  ·  events/ : les événements
 ├─ scheduling/    RenouvellementMensuel (RG4)     ·  demo/ : données de démonstration
 ├─ exceptions/    erreurs → 404, 409, 503 (GlobalExceptionHandler)
 └─ config/        Swagger, RabbitMQ, horloge

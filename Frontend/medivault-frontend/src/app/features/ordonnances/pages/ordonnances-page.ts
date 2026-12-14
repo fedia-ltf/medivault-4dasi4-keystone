@@ -45,20 +45,26 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
             </button>
           }
         </div>
-        <div class="mt-5 grid gap-4 sm:grid-cols-2">
-          <label class="text-sm font-medium text-ink-600">Patient ID
-            <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
-                   type="text" placeholder="patient-ahmed" name="patientId" [(ngModel)]="saisie.patientId"
-                   list="mes-patients" [readonly]="patientVerrouille()" [required]="!patientVerrouille()">
-            <datalist id="mes-patients">
-              @for (patientId of tousLesPatients(); track patientId) {
-                <option [value]="patientId">{{ nomPatient(patientId) }}</option>
-              }
-            </datalist>
+        <!-- Le patient est choisi par son NOM (l'identifiant user-service part en coulisse) ;
+             le médecin connecté signe l'ordonnance : pas de champ « Médecin ID » pour lui -->
+        <div class="mt-5 grid gap-4" [class.sm:grid-cols-2]="!estMedecin()">
+          <label class="text-sm font-medium text-ink-600">Patient
+            @if (patientVerrouille()) {
+              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" name="patientNom" [value]="nomPatient(saisie.patientId ?? '')" readonly>
+            } @else {
+              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="patientId" [(ngModel)]="saisie.patientId" required>
+                <option [ngValue]="null" disabled>Choisir un patient</option>
+                @for (patientId of patientsParNom(); track patientId) {
+                  <option [ngValue]="patientId">{{ nomPatient(patientId) }}</option>
+                }
+              </select>
+            }
           </label>
-          <label class="text-sm font-medium text-ink-600">Médecin ID
-            <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" placeholder="medecin-karim" name="medecinId" [(ngModel)]="saisie.medecinId" [readonly]="estMedecin()" required>
-          </label>
+          @if (!estMedecin()) {
+            <label class="text-sm font-medium text-ink-600">Médecin ID
+              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" placeholder="medecin-karim" name="medecinId" [(ngModel)]="saisie.medecinId" required>
+            </label>
+          }
         </div>
         @for (ligne of lignes; track $index; let i = $index) {
           <div class="mt-5 rounded-2xl border border-ink-100 bg-ink-50/40 p-4">
@@ -744,6 +750,11 @@ export class OrdonnancesPage {
     });
   }
 
+  /** Patients triés par nom pour la liste de la nouvelle ordonnance. */
+  protected patientsParNom(): string[] {
+    return [...this.tousLesPatients()].sort((a, b) => this.nomPatient(a).localeCompare(this.nomPatient(b)));
+  }
+
   protected nomPatient(patientId: string): string {
     if (this.estPatient() && patientId === this.auth.id()) return this.auth.nom();
     return this.nomsPatients()[patientId] ?? patientId;
@@ -935,6 +946,7 @@ export class OrdonnancesPage {
   protected creer() {
     this.erreur.set('');
     this.succes.set('');
+    if (this.estMedecin()) this.saisie.medecinId = this.medecinConnecte();   // le médecin connecté signe l'ordonnance
     for (const ligne of this.lignes) {       // courant : id déduit du nom ; sensible : id du catalogue
       if (!ligne.sensible && ligne.nomMedicament.trim()) ligne.medicamentId = this.identifiantCourant(ligne.nomMedicament);
     }

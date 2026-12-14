@@ -37,6 +37,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(OrdonnanceExpireeException.class)
+    public ProblemDetail handleExpiree(OrdonnanceExpireeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Ordonnance expirée");
+        return problem;
+    }
+
     @ExceptionHandler(StatutOrdonnanceVerrouilleeException.class)
     public ProblemDetail handleStatutVerrouille(StatutOrdonnanceVerrouilleeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

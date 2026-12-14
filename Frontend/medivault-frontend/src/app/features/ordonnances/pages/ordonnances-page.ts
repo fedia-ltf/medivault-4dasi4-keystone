@@ -315,12 +315,14 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                   </ul>
                   <p class="mt-2 text-xs text-ink-400">Prescrite par {{ ordonnance.medecinId }}</p>
 
-                  @if (!ordonnance.statutModifieParPharmacien) {
+                  @if (ordonnance.statut === 'EXPIREE') {
+                    <p class="mt-4 text-xs font-semibold text-rose-600">Expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} : plus modifiable.</p>
+                  } @else if (!ordonnance.statutModifieParPharmacien) {
                     <div class="mt-4 flex gap-2">
                       <select class="flex-1 rounded-xl border border-ink-100 bg-white px-3 py-2 text-sm text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
                               [ngModel]="etatChoisi(ordonnance)" (ngModelChange)="choisirEtat(ordonnance, $event)" [name]="'etat-' + ordonnance.id"
                               aria-label="Nouvel état de l'ordonnance">
-                        @for (statut of statuts; track statut.value) {
+                        @for (statut of statutsModifiables; track statut.value) {
                           <option [value]="statut.value">{{ statut.label }}</option>
                         }
                       </select>
@@ -440,7 +442,12 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               <p class="text-sm font-semibold text-ink-800">Prescripteur</p>
               <p class="mt-1 text-sm text-ink-500">Médecin ID : {{ ordonnance.medecinId }}</p>
             </div>
-            @if (estPharmacien() && !ordonnance.statutModifieParPharmacien) {
+            @if (ordonnance.statut === 'EXPIREE') {
+              <p class="mt-5 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                Ordonnance expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} (3 mois après sa rédaction) :
+                elle ne peut plus être délivrée ni modifiée. Une nouvelle ordonnance est nécessaire.
+              </p>
+            } @else if (estPharmacien() && !ordonnance.statutModifieParPharmacien) {
               <section class="mt-5 rounded-2xl border border-amber-100 bg-amber-50/70 p-4">
                 <p class="text-sm font-semibold text-ink-800">Modifier l’état de l’ordonnance</p>
                 <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -448,7 +455,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                     Nouvel état
                     <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
                             [ngModel]="statutEnModification()" (ngModelChange)="statutEnModification.set($event)">
-                      @for (statut of statuts; track statut.value) {
+                      @for (statut of statutsModifiables; track statut.value) {
                         <option [value]="statut.value">{{ statut.label }}</option>
                       }
                     </select>
@@ -563,6 +570,8 @@ export class OrdonnancesPage {
     { value: 'DELIVREE', label: 'Délivrée' },
     { value: 'EXPIREE', label: 'Expirée' }
   ];
+  /** « Expirée » n'est jamais choisi à la main : l'ordonnance expire d'elle-même à sa date d'expiration. */
+  protected readonly statutsModifiables = this.statuts.filter(s => s.value !== 'EXPIREE');
   protected readonly estPatient = () => this.auth.utilisateur()?.role === 'PATIENT';
   protected readonly estMedecin = () => this.auth.utilisateur()?.role === 'MEDECIN';
   protected readonly estPharmacien = () => this.auth.utilisateur()?.role === 'PHARMACIEN';

@@ -92,6 +92,34 @@ class OrdonnanceCreationTest {
     }
 
     @Test
+    void statut_dateDepassee_afficheExpireeSansAttendreLaNuit() {
+        Ordonnance o = new Ordonnance();
+        o.setStatut(StatutOrdonnance.VALIDEE);
+        o.setDateExpiration(LocalDate.now().minusDays(1));
+        assertThat(OrdonnanceService.statutEffectif(o, LocalDate.now())).isEqualTo(StatutOrdonnance.EXPIREE);
+
+        o.setStatut(StatutOrdonnance.DELIVREE);                       // déjà délivrée : reste DELIVREE
+        assertThat(OrdonnanceService.statutEffectif(o, LocalDate.now())).isEqualTo(StatutOrdonnance.DELIVREE);
+    }
+
+    @Test
+    void pharmacien_neChoisitPasExpiree_niNeModifieUneOrdonnanceExpiree() {
+        Ordonnance o = new Ordonnance();
+        o.setId(4L);
+        o.setCode("ORD-2026-0004");
+        o.setStatut(StatutOrdonnance.VALIDEE);
+        o.setDateExpiration(LocalDate.now().minusDays(1));
+        when(repository.findById(4L)).thenReturn(java.util.Optional.of(o));
+
+        assertThatThrownBy(() -> service.modifierStatut(4L, StatutOrdonnance.EXPIREE))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.OrdonnanceExpireeException.class)
+                .hasMessageContaining("automatique");
+        assertThatThrownBy(() -> service.modifierStatut(4L, StatutOrdonnance.DELIVREE))
+                .isInstanceOf(tn.esprit.medivault.ordonnance.exceptions.OrdonnanceExpireeException.class);
+        verify(repository, never()).save(any(Ordonnance.class));
+    }
+
+    @Test
     void expiration_ordonnancePerimee_passeExpireeEtPubliee() {
         Ordonnance o = new Ordonnance();
         o.setId(9L);

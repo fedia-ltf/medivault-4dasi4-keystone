@@ -178,6 +178,14 @@ public class OrdonnanceService {
     public OrdonnanceResponseDTO modifierStatut(Long ordonnanceId, StatutOrdonnance statut) {
         Ordonnance ordonnance = repository.findById(ordonnanceId)
                 .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        if (statut == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'expiration est automatique : l'ordonnance " + ordonnance.getCode()
+                    + " passera « Expirée » d'elle-même après le " + ordonnance.getDateExpiration() + ".");
+        }
+        if (statutEffectif(ordonnance, LocalDate.now()) == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'ordonnance " + ordonnance.getCode() + " a expiré le "
+                    + ordonnance.getDateExpiration() + " : son état ne peut plus être modifié.");
+        }
         if (ordonnance.isStatutModifieParPharmacien()) {
             throw new StatutOrdonnanceVerrouilleeException(ordonnance.getCode());
         }
@@ -236,6 +244,18 @@ public class OrdonnanceService {
                 .toList();
     }
 
+    private static final java.util.Set<StatutOrdonnance> UTILISABLES = java.util.EnumSet.of(
+            StatutOrdonnance.EN_ATTENTE_VERIFICATION, StatutOrdonnance.VALIDEE, StatutOrdonnance.PARTIELLEMENT_DELIVREE);
+
+    /** Statut réel : une ordonnance encore utilisable dont la date d'expiration est dépassée est EXPIREE. */
+    static StatutOrdonnance statutEffectif(Ordonnance o, LocalDate aujourdhui) {
+        if (o.getDateExpiration() != null && o.getDateExpiration().isBefore(aujourdhui)
+                && UTILISABLES.contains(o.getStatut())) {
+            return StatutOrdonnance.EXPIREE;
+        }
+        return o.getStatut();
+    }
+
     /** « Pénicilline » = « penicilline » : minuscules, sans accents ni espaces superflus. */
     static String normaliser(String texte) {
         String sansAccents = java.text.Normalizer.normalize(texte.trim(), java.text.Normalizer.Form.NFD)
@@ -249,9 +269,7 @@ public class OrdonnanceService {
      */
     @Transactional
     public int expirerOrdonnances(LocalDate aujourdhui) {
-        List<Ordonnance> perimees = repository.findByStatutInAndDateExpirationBefore(
-                List.of(StatutOrdonnance.EN_ATTENTE_VERIFICATION, StatutOrdonnance.VALIDEE,
-                        StatutOrdonnance.PARTIELLEMENT_DELIVREE), aujourdhui);
+        List<Ordonnance> perimees = repository.findByStatutInAndDateExpirationBefore(UTILISABLES, aujourdhui);
         for (Ordonnance o : perimees) {
             o.setStatut(StatutOrdonnance.EXPIREE);
             repository.save(o);
@@ -292,7 +310,8 @@ public class OrdonnanceService {
         dto.setCode(o.getCode());
         dto.setPatientId(o.getPatientId());
         dto.setMedecinId(o.getMedecinId());
-        dto.setStatut(o.getStatut().name());
+        // date dépassée = EXPIREE tout de suite, même avant le passage de la tâche de nuit
+        dto.setStatut(statutEffectif(o, LocalDate.now()).name());
 
         // Format ISO (2026-11-28) : lu comme LocalDate par soin-domicile-service
         dto.setDateEmission(o.getDateEmission().toString());

@@ -145,6 +145,7 @@ class OrdonnanceCreationTest {
         o.setPatientId("patient-ahmed");
         o.setMedecinId("medecin-karim");
         o.setStatut(statut);
+        o.setDateEmission(LocalDate.now());
         o.setDateExpiration(LocalDate.now().plusMonths(3));
         when(repository.findById(7L)).thenReturn(java.util.Optional.of(o));
         return o;

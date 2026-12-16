@@ -13,8 +13,12 @@ export interface MedicamentSensible {
   categorie: Categorie;
   description: string;
   precautions: string;
+  /** Retiré du marché (rappel de lot, interdiction) : plus de vente ni de nouveau quota */
+  retire?: boolean;
+  dateRetrait?: string;
+  motifRetrait?: string;
 }
-export type NouveauMedicament = Omit<MedicamentSensible, 'id'>;
+export type NouveauMedicament = Omit<MedicamentSensible, 'id' | 'retire' | 'dateRetrait' | 'motifRetrait'>;
 
 /** Quota d'un médicament pour une pharmacie et un mois */
 export interface Attribution {
@@ -118,7 +122,7 @@ export interface RisquePharmacie {
   suspensions: number; tauxConsommation: number; raisons: string[];
 }
 
-export type MotifRefus = 'PHARMACIE_INACTIVE' | 'AUCUN_QUOTA' | 'PHARMACIE_SUSPENDUE' | 'ORDONNANCE_NON_JUSTIFIEE' | 'QUOTA_EPUISE' | 'ALLERGIE_PATIENT';
+export type MotifRefus = 'PHARMACIE_INACTIVE' | 'AUCUN_QUOTA' | 'PHARMACIE_SUSPENDUE' | 'ORDONNANCE_NON_JUSTIFIEE' | 'QUOTA_EPUISE' | 'ALLERGIE_PATIENT' | 'MEDICAMENT_RETIRE';
 /** GET /tentatives-refusees : une vente refusée (qui, quoi, quand, pourquoi) */
 export interface TentativeRefusee {
   id: number; pharmacieId: number; medicamentId: number; medicamentNom: string; ordonnanceCode: string;

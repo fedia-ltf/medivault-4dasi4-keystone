@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Size;
 import tn.esprit.medivault.medicament.entities.Categorie;
 import tn.esprit.medivault.medicament.entities.MedicamentSensible;
 
+import java.time.LocalDateTime;
+
 // DTO = objet qui voyage entre le client (Angular) et le service : on n'expose jamais directement les entités.
 // Un "record" Java est une classe de données immuable (Java 17).
 public final class MedicamentSensibleDtos {
@@ -32,11 +34,18 @@ public final class MedicamentSensibleDtos {
 
     // Ce que le service renvoie
     public record Reponse(Long id, String nomCommercial, String dci, Categorie categorie,
-                          String description, String precautions) {
+                          String description, String precautions,
+                          boolean retire, LocalDateTime dateRetrait, String motifRetrait) {
 
         public static Reponse de(MedicamentSensible m) {
             return new Reponse(m.getId(), m.getNomCommercial(), m.getDci(), m.getCategorie(),
-                    m.getDescription(), m.getPrecautions());
+                    m.getDescription(), m.getPrecautions(), m.isRetire(), m.getDateRetrait(), m.getMotifRetrait());
         }
+    }
+
+    // Retrait du marché : le motif est obligatoire (il est transmis à soin-domicile et affiché dans l'historique)
+    public record Retrait(
+            @NotBlank(message = "Le motif du retrait est obligatoire")
+            @Size(min = 5, max = 300, message = "Le motif fait de 5 à 300 caractères") String motif) {
     }
 }

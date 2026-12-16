@@ -137,7 +137,8 @@ export class MedicamentsAdminPage {
   protected refusRecents = computed(() => this.s.refus().slice(0, 10));
   protected libelleMotif(m: MotifRefus) {
     return { PHARMACIE_INACTIVE: 'Pharmacie inactive', AUCUN_QUOTA: 'Aucun quota', PHARMACIE_SUSPENDUE: 'Pharmacie suspendue',
-      ORDONNANCE_NON_JUSTIFIEE: 'Ordonnance non justifiée', QUOTA_EPUISE: 'Quota épuisé', ALLERGIE_PATIENT: 'Allergie du patient' }[m];
+      ORDONNANCE_NON_JUSTIFIEE: 'Ordonnance non justifiée', QUOTA_EPUISE: 'Quota épuisé', ALLERGIE_PATIENT: 'Allergie du patient',
+      MEDICAMENT_RETIRE: 'Médicament retiré' }[m];
   }
   protected tonRisque(n: NiveauRisque) { return n === 'ELEVE' ? 'bg-rose-50 text-rose-700' : n === 'MOYEN' ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'; }
   protected libelleRisque(n: NiveauRisque) { return { FAIBLE: 'Faible', MOYEN: 'À surveiller', ELEVE: 'Risque élevé' }[n]; }
@@ -317,6 +318,31 @@ export class MedicamentsAdminPage {
     (x.type === 'med' ? this.s.supprimerMedicament(x.id) : this.s.supprimerAttribution(x.id)).subscribe({
       next: () => { this.aSupprimer.set(null); this.detailMed.set(null); this.notifier(`${x.libelle} supprimé`); },
       error: () => { this.aSupprimer.set(null); this.notifier('Suppression impossible', false); }
+    });
+  }
+
+  // ---------- Retrait du marché (rappel de lot, interdiction) ----------
+  protected aRetirer = signal<MedicamentSensible | null>(null);
+  protected motifRetrait = signal('');
+  protected retraitEnCours = signal(false);
+  protected demanderRetrait(m: MedicamentSensible) { this.motifRetrait.set(''); this.aRetirer.set(m); }
+  protected confirmerRetrait() {
+    const m = this.aRetirer();
+    const motif = this.motifRetrait().trim();
+    if (!m || motif.length < 5) return;
+    this.retraitEnCours.set(true);
+    this.s.retirerMedicament(m.id, motif).subscribe({
+      next: r => {
+        this.retraitEnCours.set(false);
+        this.aRetirer.set(null);
+        if (this.detailMed()?.id === r.id) this.detailMed.set(r);
+        this.notifier(`${m.nomCommercial} retiré du marché · soin à domicile prévenu`);
+      },
+      error: e => {
+        this.retraitEnCours.set(false);
+        this.aRetirer.set(null);
+        this.notifier(e?.error?.detail ?? 'Retrait impossible', false);
+      }
     });
   }
 }

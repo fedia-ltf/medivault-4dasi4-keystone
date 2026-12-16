@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 // Configuration de RabbitMQ.
-//   PUBLIE  : vente.sensible.enregistree, pharmacie.sanction, quota.bientot.epuise, quota.redistribue
+//   PUBLIE  : vente.sensible.enregistree, pharmacie.sanction, quota.bientot.epuise, quota.redistribue, medicament.retire
 //   CONSOMME : utilisateur.statut.modifie (user-service) dans sa propre file : une pharmacie désactivée
 //              -> le simulateur de crise propose tout seul de redistribuer ses quotas.
 @Configuration

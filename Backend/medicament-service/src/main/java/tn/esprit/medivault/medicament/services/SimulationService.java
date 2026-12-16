@@ -93,7 +93,9 @@ public class SimulationService {
         int baisse = r.type() == TypeScenario.BAISSE_STOCK ? r.pourcentage() : 0;
         String pharmacieFermee = r.type() == TypeScenario.FERMETURE_PHARMACIE ? r.pharmacieId().trim() : null;
 
-        Specification<Attribution> critere = (a, q, cb) -> cb.equal(a.get("mois"), mois);
+        // les médicaments retirés du marché ne comptent plus (leurs quotas sont suspendus)
+        Specification<Attribution> critere = (a, q, cb) -> cb.and(cb.equal(a.get("mois"), mois),
+                cb.isFalse(a.get("medicament").get("retire")));
         if (r.medicamentId() != null) {
             critere = critere.and((a, q, cb) -> cb.equal(a.get("medicament").get("id"), r.medicamentId()));
         }

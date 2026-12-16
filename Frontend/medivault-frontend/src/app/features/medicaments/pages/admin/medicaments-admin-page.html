@@ -71,13 +71,24 @@
         <tbody>
           @for (l of catalogue(); track l.m.id) {
             <tr (click)="detailMed.set(l.m)" class="cursor-pointer border-t border-ink-100/80 transition-colors hover:bg-aqua-50/50">
-              <td class="py-4 pl-6"><p class="text-[15px] font-bold text-ink-900">{{ l.m.nomCommercial }}</p><p class="text-xs text-ink-400">{{ l.m.dci }}</p></td>
+              <td class="py-4 pl-6">
+                <p class="text-[15px] font-bold" [class.text-ink-900]="!l.m.retire" [class.text-ink-400]="l.m.retire" [class.line-through]="l.m.retire">{{ l.m.nomCommercial }}</p>
+                <p class="text-xs text-ink-400">{{ l.m.dci }}</p>
+                @if (l.m.retire) {
+                  <span class="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200" [title]="l.m.motifRetrait ?? ''">
+                    <mv-icon name="octagon" [size]="12" /> Retiré du marché · {{ l.m.dateRetrait | date: 'd MMM y' }}
+                  </span>
+                }
+              </td>
               <td class="py-4"><mv-categorie [categorie]="l.m.categorie" /></td>
               <td class="py-4 font-semibold text-ink-700">{{ l.nbPharmacies }}</td>
               <td class="py-4 font-semibold text-ink-700">{{ l.vendus }}</td>
               <td class="py-4 pr-6">
                 <div class="flex justify-end gap-2">
                   <button (click)="$event.stopPropagation(); ouvrirEdition(l.m)" title="Modifier" aria-label="Modifier" class="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(135deg,#e0ecff,#d4f3ee)] text-aqua-700 shadow-[0_8px_16px_-10px_rgba(41,87,204,.8)] ring-1 ring-aqua-200/80 transition duration-300 hover:-translate-y-0.5 hover:bg-[linear-gradient(135deg,#2957cc,#2cc5b5)] hover:text-white hover:shadow-[0_12px_22px_-10px_rgba(41,87,204,.9)]"><mv-icon name="edit" [size]="16" /></button>
+                  @if (!l.m.retire) {
+                    <button (click)="$event.stopPropagation(); demanderRetrait(l.m)" title="Retirer du marché" aria-label="Retirer du marché" class="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(135deg,#fff7ed,#ffedd5)] text-orange-600 shadow-[0_8px_16px_-10px_rgba(234,88,12,.8)] ring-1 ring-orange-200 transition duration-300 hover:-translate-y-0.5 hover:bg-[linear-gradient(135deg,#ea580c,#fb923c)] hover:text-white"><mv-icon name="octagon" [size]="16" /></button>
+                  }
                   <button (click)="$event.stopPropagation(); demanderSuppression('med', l.m.id, l.m.nomCommercial)" title="Supprimer" aria-label="Supprimer" class="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(135deg,#fff1f2,#ffe4e6)] text-rose-600 shadow-[0_8px_16px_-10px_rgba(244,63,94,.8)] ring-1 ring-rose-200 transition duration-300 hover:-translate-y-0.5 hover:bg-[linear-gradient(135deg,#f43f5e,#fb7185)] hover:text-white hover:shadow-[0_12px_22px_-10px_rgba(244,63,94,.9)]"><mv-icon name="trash" [size]="16" /></button>
                 </div>
               </td>
@@ -452,6 +463,33 @@
       </div>
     }
   </mv-side-panel>
+}
+
+<!-- ================= Retrait du marché ================= -->
+@if (aRetirer(); as m) {
+  <div class="fixed inset-0 z-[70] grid place-items-center bg-[#0b2545]/35 p-4 backdrop-blur-sm" (click)="aRetirer.set(null)">
+    <div class="enter w-full max-w-md rounded-[1.75rem] bg-white p-7 shadow-2xl" (click)="$event.stopPropagation()">
+      <div class="grid h-12 w-12 place-items-center rounded-2xl bg-orange-50 text-orange-600"><mv-icon name="octagon" [size]="22" /></div>
+      <h3 class="mt-5 font-display text-4xl leading-tight text-ink-900">Retirer « {{ m.nomCommercial }} » du marché ?</h3>
+      <ul class="mt-3 space-y-1.5 text-sm text-ink-600">
+        <li class="flex gap-2"><mv-icon name="x" [size]="14" class="mt-0.5 text-rose-500" /> Plus aucune vente ni aucun nouveau quota.</li>
+        <li class="flex gap-2"><mv-icon name="layers" [size]="14" class="mt-0.5 text-orange-500" /> Les quotas du mois et des mois suivants sont suspendus.</li>
+        <li class="flex gap-2"><mv-icon name="syringe" [size]="14" class="mt-0.5 text-aqua-600" /> Soin à domicile annule les injections prévues avec ce médicament.</li>
+        <li class="flex gap-2"><mv-icon name="clock" [size]="14" class="mt-0.5 text-ink-400" /> L’historique (ventes, quotas) est conservé.</li>
+      </ul>
+      <label class="mt-5 block text-sm font-semibold text-ink-700">Motif du retrait
+        <textarea rows="2" maxlength="300" [value]="motifRetrait()" (input)="motifRetrait.set($any($event.target).value)"
+                  placeholder="Ex. rappel de lot n° 2412 par la DPM"
+                  class="mt-1.5 w-full rounded-xl border border-ink-200 px-3 py-2 text-sm focus:border-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-100"></textarea>
+      </label>
+      <p class="mt-1 text-xs" [class.text-ink-400]="motifRetrait().trim().length >= 5" [class.text-rose-500]="motifRetrait().trim().length < 5">Au moins 5 caractères ({{ motifRetrait().trim().length }}/300)</p>
+      <div class="mt-6 flex gap-3">
+        <button (click)="aRetirer.set(null)" class="btn btn-soft flex-1 py-3 text-sm">Annuler</button>
+        <button (click)="confirmerRetrait()" [disabled]="motifRetrait().trim().length < 5 || retraitEnCours()"
+                class="btn flex-1 bg-orange-600 py-3 text-sm text-white hover:bg-orange-700 disabled:opacity-50"><mv-icon name="octagon" [size]="16" /> Retirer du marché</button>
+      </div>
+    </div>
+  </div>
 }
 
 <!-- ================= Confirmation de suppression ================= -->

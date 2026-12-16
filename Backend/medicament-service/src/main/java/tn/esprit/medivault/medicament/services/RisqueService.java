@@ -101,7 +101,8 @@ public class RisqueService {
             }
         }
         for (TentativeRefusee t : tentatives.findByDateGreaterThanEqualAndDateLessThan(m.atDay(1).atStartOfDay(), m.plusMonths(1).atDay(1).atStartOfDay())) {
-            if (t.getMotif() == tn.esprit.medivault.medicament.entities.MotifRefus.ALLERGIE_PATIENT) {
+            if (t.getMotif() == tn.esprit.medivault.medicament.entities.MotifRefus.ALLERGIE_PATIENT
+                    || t.getMotif() == tn.esprit.medivault.medicament.entities.MotifRefus.MEDICAMENT_RETIRE) {
                 continue;   // refus pour protéger le patient : ce n'est pas un comportement à risque de la pharmacie
             }
             dossiers.computeIfAbsent(t.getPharmacieId(), k -> new Dossier()).refus++;

@@ -1,6 +1,7 @@
 package tn.esprit.medivault.medicament.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -9,7 +10,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.medivault.medicament.dto.MedicamentSensibleDtos.Reponse;
 import tn.esprit.medivault.medicament.dto.MedicamentSensibleDtos.Requete;
+import tn.esprit.medivault.medicament.dto.MedicamentSensibleDtos.Retrait;
 import tn.esprit.medivault.medicament.entities.Categorie;
+import tn.esprit.medivault.medicament.exceptions.AccesRefuseException;
 import tn.esprit.medivault.medicament.services.MedicamentSensibleService;
 
 import java.net.URI;
@@ -50,6 +53,17 @@ public class MedicamentSensibleController {
     @Operation(summary = "Modifier (200, 400, 404, 409)")
     public Reponse modifier(@PathVariable Long id, @Valid @RequestBody Requete requete) {
         return service.modifier(id, requete);
+    }
+
+    @PostMapping("/{id}/retrait")
+    @Operation(summary = "Retirer du marché (administrateur) : plus de vente ni de nouveau quota, quotas suspendus, "
+            + "événement medicament.retire -> soin-domicile annule les injections prévues (200, 400, 403, 404, 409 déjà retiré)")
+    public Reponse retirer(@PathVariable Long id, @Valid @RequestBody Retrait retrait,
+                           @Parameter(hidden = true) @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if (role == null || !"ADMIN".equalsIgnoreCase(role.trim())) {
+            throw new AccesRefuseException("Le retrait du marché est réservé à l'administrateur.");
+        }
+        return service.retirer(id, retrait.motif());
     }
 
     @DeleteMapping("/{id}")

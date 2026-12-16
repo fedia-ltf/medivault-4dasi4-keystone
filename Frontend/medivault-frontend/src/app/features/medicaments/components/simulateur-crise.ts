@@ -28,7 +28,7 @@ interface Ligne {
   vendu: number; demandePrevue: number; quotaPropose: number; variation: number; manqueAvant: number; manqueApres: number; fermee: boolean;
 }
 interface Detail { resume: Resume; remarques: string[]; lignes: Ligne[]; }
-interface Medicament { id: number; nomCommercial: string; categorie: Categorie; }
+interface Medicament { id: number; nomCommercial: string; categorie: Categorie; retire?: boolean; }
 interface Compte { id: string; nom: string; prenom: string; nomEtablissement?: string; }
 
 const SCENARIOS: { type: TypeScenario; titre: string; aide: string; icone: string }[] = [
@@ -276,7 +276,7 @@ export class SimulateurCrise implements OnInit {
       p: this.http.get<Compte[]>('/api/professionnels', { params: { type: 'PHARMACIEN' } }).pipe(catchError(() => of([] as Compte[])))
     }).subscribe(({ m, p }) => {
       this.charge = true;
-      this.medicaments.set(m);
+      this.medicaments.set(m.filter(x => !x.retire));
       this.pharmacies.set(p.map(c => ({ id: c.id, nom: c.nomEtablissement || `${c.prenom ?? ''} ${c.nom ?? ''}`.trim() || c.id })));
     });
   }

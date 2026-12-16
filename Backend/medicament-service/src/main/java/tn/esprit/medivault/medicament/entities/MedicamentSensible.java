@@ -2,6 +2,9 @@ package tn.esprit.medivault.medicament.entities;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "medicament_sensible")
@@ -36,4 +39,16 @@ public class MedicamentSensible {
 
     @Column(length = 1000)
     private String precautions;
+
+    // Retrait du marché (rappel de lot, interdiction) : le médicament reste dans l'historique,
+    // mais plus aucune vente ni aucun nouveau quota n'est possible.
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    @Builder.Default
+    private boolean retire = false;
+
+    private LocalDateTime dateRetrait;
+
+    @Column(length = 300)
+    private String motifRetrait;
 }

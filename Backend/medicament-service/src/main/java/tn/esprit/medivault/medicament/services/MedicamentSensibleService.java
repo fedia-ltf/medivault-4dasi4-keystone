@@ -1,6 +1,7 @@
 package tn.esprit.medivault.medicament.services;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,11 +9,16 @@ import tn.esprit.medivault.medicament.dto.MedicamentSensibleDtos.Reponse;
 import tn.esprit.medivault.medicament.dto.MedicamentSensibleDtos.Requete;
 import tn.esprit.medivault.medicament.entities.Categorie;
 import tn.esprit.medivault.medicament.entities.MedicamentSensible;
+import tn.esprit.medivault.medicament.entities.StatutAttribution;
+import tn.esprit.medivault.medicament.events.MedicamentRetire;
 import tn.esprit.medivault.medicament.exceptions.ConflitException;
 import tn.esprit.medivault.medicament.exceptions.RessourceIntrouvableException;
 import tn.esprit.medivault.medicament.repositories.AttributionRepository;
 import tn.esprit.medivault.medicament.repositories.MedicamentSensibleRepository;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 
 // CRUD de la liste des médicaments sensibles (réservé à l'administrateur).
@@ -23,6 +29,8 @@ public class MedicamentSensibleService {
 
     private final MedicamentSensibleRepository medicaments;
     private final AttributionRepository attributions;
+    private final ApplicationEventPublisher evenements;
+    private final Clock clock;
 
     // READ (liste) : filtre facultatif par catégorie et par texte (nom ou DCI)
     @Transactional(readOnly = true)
@@ -84,6 +92,29 @@ public class MedicamentSensibleService {
             throw new ConflitException("Ce médicament est attribué à des pharmacies : supprimez d'abord ses quotas.");
         }
         medicaments.delete(m);
+    }
+
+    // RETRAIT DU MARCHÉ (rappel de lot, interdiction) : plutôt que supprimer, on garde l'historique.
+    //   - le médicament est marqué retiré (date + motif) ;
+    //   - ses quotas du mois en cours et des mois suivants passent SUSPENDUE : plus aucune vente ;
+    //   - l'événement MedicamentRetire (medicament.retire) part sur RabbitMQ, APRÈS l'enregistrement :
+    //     soin-domicile-service annule les injections prévues avec ce médicament (RG8).
+    @Transactional
+    public Reponse retirer(Long id, String motif) {
+        MedicamentSensible m = trouver(id);
+        if (m.isRetire()) {
+            throw new ConflitException("Ce médicament est déjà retiré du marché.");
+        }
+        LocalDateTime maintenant = LocalDateTime.now(clock);
+        m.setRetire(true);
+        m.setDateRetrait(maintenant);
+        m.setMotifRetrait(motif.trim());
+        YearMonth moisCourant = YearMonth.now(clock);
+        attributions.findAll((a, q, cb) -> cb.and(cb.equal(a.get("medicament").get("id"), id),
+                        cb.greaterThanOrEqualTo(a.<YearMonth>get("mois"), moisCourant)))
+                .forEach(a -> a.setStatut(StatutAttribution.SUSPENDUE));
+        evenements.publishEvent(new MedicamentRetire(m.getId(), m.getNomCommercial(), m.getMotifRetrait(), maintenant));
+        return Reponse.de(m);
     }
 
     private MedicamentSensible trouver(Long id) {

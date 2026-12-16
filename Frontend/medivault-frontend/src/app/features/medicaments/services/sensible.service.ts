@@ -150,6 +150,14 @@ export class SensibleService {
     }));
   }
 
+  /** Retrait du marché : le back suspend les quotas du mois et des mois suivants, et prévient soin-domicile (RabbitMQ) */
+  retirerMedicament(id: number, motif: string): Observable<MedicamentSensible> {
+    return this.http.post<MedicamentSensible>(`/api/medicaments-sensibles/${id}/retrait`, { motif }).pipe(tap(r => {
+      this.medicaments.update(l => l.map(x => (x.id === id ? r : x)));
+      this.attributions.update(l => l.map(a => (a.medicamentId === id && a.mois >= moisCourant ? { ...a, statut: 'SUSPENDUE' as StatutAttribution } : a)));
+    }));
+  }
+
   // ---------- Quotas (attributions) ----------
   attribuerLot(req: LotRequest): Observable<ResultatLot> {
     const corps = { medicamentId: req.medicamentId, mois: req.mois, quantiteAttribuee: req.quantite, pharmacieIds: req.pharmacieIds.map(versBack), renouvelable: req.renouvelable };

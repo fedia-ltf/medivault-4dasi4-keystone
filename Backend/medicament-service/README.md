@@ -44,6 +44,7 @@ mvn test                     # 69 tests
 | GET | `/tentatives-refusees` (`?pharmacieId=&medicamentId=&mois=&motif=`) | 200 | admin |
 | GET | `/risques` (`?mois=AAAA-MM&aSurveiller=true`) | 200 | admin |
 | GET | `/previsions` (`?pharmacieId=&medicamentId=&mois=`) · `/previsions/medicaments` | 200 | admin, médecin, patient |
+| POST | `/medicaments-sensibles/{id}/retrait` (`{ "motif": "..." }`) | 200 · 400 · 403 · 404 · 409 | admin (retrait du marché) |
 | POST | `/simulations` | 201 · 400 · 403 · 404 · 409 | admin (simulateur de crise) |
 | GET | `/simulations` · `/simulations/{id}` · `/simulations/en-attente` | 200 · 403 · 404 | admin |
 | POST | `/simulations/{id}/approuver` · `/simulations/{id}/rejeter` | 200 · 403 · 404 · 409 | admin |
@@ -105,6 +106,8 @@ Dans le front : bouton rond ⚡ en bas à droite (administrateur seulement), qui
 
 Le rôle vient de l'en-tête `X-User-Role` posé par la Gateway à partir du jeton Keycloak : un autre rôle reçoit 403.
 
+**Retrait du marché** (rappel de lot, interdiction), bouton dans la page admin : le médicament est marqué retiré (date + motif, l'historique est gardé), ses quotas du mois et des mois suivants passent `SUSPENDUE`, plus aucune vente (403, motif `MEDICAMENT_RETIRE`) ni nouveau quota (409), et l'événement `MedicamentRetire` (`medicament.retire`) part vers soin-domicile-service, qui annule les injections prévues avec ce médicament (sa règle RG8).
+
 **Sécurité patient** : avant une vente, les allergies du dossier du patient (dossier-service) sont comparées au nom et à la DCI du médicament ; si l'une correspond, la vente est refusée (409, motif `ALLERGIE_PATIENT`), sans avertissement pour la pharmacie.
 
 ## Communications
@@ -112,7 +115,7 @@ Le rôle vient de l'en-tête `X-User-Role` posé par la Gateway à partir du jet
 | | Détail |
 |---|---|
 | Synchrone | Feign → `ordonnance-service` `GET /api/ordonnances/code/{code}` et `GET /api/ordonnances/medicament/{id}?statut=` (boîtes prescrites pas encore délivrées, simulateur) · Feign → `user-service` `GET /api/utilisateurs/{id}` (champ `actif` : vente et pharmacies fermées du simulateur) · Feign → `dossier-service` `GET /api/dossiers/patient/{id}/allergies` (avant une vente) |
-| Asynchrone (publie) | `VenteSensibleEnregistree` (`vente.sensible.enregistree` → ordonnance-service), `SanctionPharmacie` (`pharmacie.sanction` → notification-service), `QuotaBientotEpuise` (`quota.bientot.epuise` → notification-service), `QuotaRedistribue` (`quota.redistribue` → notification-service) sur l'exchange `medivault.events` |
+| Asynchrone (publie) | `VenteSensibleEnregistree` (`vente.sensible.enregistree` → ordonnance-service), `SanctionPharmacie` (`pharmacie.sanction` → notification-service), `QuotaBientotEpuise` (`quota.bientot.epuise` → notification-service), `QuotaRedistribue` (`quota.redistribue` → notification-service), `MedicamentRetire` (`medicament.retire` → soin-domicile-service, RG8) sur l'exchange `medivault.events` |
 | Asynchrone (consomme) | `utilisateur.statut.modifie` (user-service), file `medicament.utilisateur-statut` : pharmacie désactivée → proposition de redistribution |
 | Panne | Resilience4j + fallback → 503 ; RabbitMQ arrêté → la vente reste valide, l'échec est seulement journalisé |
 

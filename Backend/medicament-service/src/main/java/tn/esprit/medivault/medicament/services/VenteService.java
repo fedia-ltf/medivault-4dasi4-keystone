@@ -39,6 +39,7 @@ import java.util.List;
 //     RG1 : ordonnance VALIDEE avec ce médicament ....... sinon 409 + 1 avertissement
 //     RG2 : quota du mois suffisant ..................... sinon 409 + 1 avertissement
 //     RG3 : au 2e avertissement, le quota passe SUSPENDUE (événement SanctionPharmacie)
+//     médicament retiré du marché ....................... 403, sans avertissement
 //     allergie du patient (dossier-service) ............. 409, sans avertissement (ce n'est pas une faute de la pharmacie)
 //   Tout va bien : vente enregistrée (201), quota mis à jour, événement VenteSensibleEnregistree.
 @Service
@@ -61,6 +62,11 @@ public class VenteService {
         String pharmacieId = requete.pharmacieId().trim();
         MedicamentSensible medicament = medicaments.findById(requete.medicamentId())
                 .orElseThrow(() -> new RessourceIntrouvableException("Médicament sensible introuvable : " + requete.medicamentId()));
+        if (medicament.isRetire()) {
+            String motif = medicament.getNomCommercial() + " est retiré du marché (" + medicament.getMotifRetrait() + ") : aucune vente n'est autorisée.";
+            tracer(medicament, pharmacieId, requete, MotifRefus.MEDICAMENT_RETIRE, motif);
+            return ResultatVente.refus(HttpStatus.FORBIDDEN, "Médicament retiré", motif, null);
+        }
         if (!verification.pharmacieActive(pharmacieId)) {
             String motif = "Cette pharmacie n'est pas active : aucune vente n'est autorisée.";
             tracer(medicament, pharmacieId, requete, MotifRefus.PHARMACIE_INACTIVE, motif);

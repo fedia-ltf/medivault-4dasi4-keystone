@@ -66,7 +66,7 @@ public class AttributionService {
     // CREATE : un seul quota par pharmacie, médicament et mois
     @Transactional
     public Reponse creer(Requete requete) {
-        MedicamentSensible medicament = medicament(requete.medicamentId());
+        MedicamentSensible medicament = medicamentDisponible(requete.medicamentId());
         String pharmacieId = requete.pharmacieId().trim();
         if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(pharmacieId, medicament.getId(), requete.mois())) {
             throw new ConflitException("Cette pharmacie a déjà un quota pour ce médicament et ce mois.");
@@ -108,7 +108,7 @@ public class AttributionService {
     // Même quota pour plusieurs pharmacies : celles qui ont déjà un quota sont ignorées
     @Transactional
     public ResultatLot lot(Lot lot) {
-        MedicamentSensible medicament = medicament(lot.medicamentId());
+        MedicamentSensible medicament = medicamentDisponible(lot.medicamentId());
         List<Reponse> crees = new ArrayList<>();
         List<String> ignorees = new ArrayList<>();
         for (String id : new LinkedHashSet<>(lot.pharmacieIds().stream().map(String::trim).toList())) {
@@ -158,8 +158,8 @@ public class AttributionService {
         int dejaExistants = 0;
         int nonRenouvelables = 0;
         for (Attribution ancienne : anciennes) {
-            if (!ancienne.isRenouvelable()) {
-                nonRenouvelables++;
+            if (!ancienne.isRenouvelable() || ancienne.getMedicament().isRetire()) {
+                nonRenouvelables++;   // quota ponctuel, ou médicament retiré du marché
             } else if (attributions.existsByPharmacieIdAndMedicamentIdAndMois(ancienne.getPharmacieId(), ancienne.getMedicament().getId(), nouveauMois)) {
                 dejaExistants++;
             } else {
@@ -190,5 +190,14 @@ public class AttributionService {
     private MedicamentSensible medicament(Long id) {
         return medicaments.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Médicament sensible introuvable : " + id));
+    }
+
+    // Création d'un quota (seul ou par lot) : refusée pour un médicament retiré du marché
+    private MedicamentSensible medicamentDisponible(Long id) {
+        MedicamentSensible m = medicament(id);
+        if (m.isRetire()) {
+            throw new ConflitException(m.getNomCommercial() + " est retiré du marché : aucun nouveau quota n'est possible.");
+        }
+        return m;
     }
 }

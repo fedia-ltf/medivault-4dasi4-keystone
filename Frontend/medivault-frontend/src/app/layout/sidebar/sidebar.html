@@ -24,9 +24,6 @@
         }
         <mv-icon [name]="item.icon" [size]="20" [class.text-aqua-300]="rla.isActive" />
         @if (!layout.replie()) { <span class="truncate">{{ item.label }}</span> }
-        @if (!layout.replie() && item.lien === '/app/medicaments') {
-          <span class="ml-auto chip bg-aqua-400/15 text-aqua-300">API</span>
-        }
         @if (!layout.replie() && item.lien === '/app/notifications' && notif.nonLues() > 0) {
           <span class="ml-auto chip bg-rose-500 text-white text-[11px] font-bold">{{ notif.nonLues() > 99 ? '99+' : notif.nonLues() }}</span>
         }

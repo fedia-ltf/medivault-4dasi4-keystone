@@ -77,19 +77,92 @@
     </ul>
   </section>
 
-  <!-- où le trouver -->
+  <!-- où le trouver : recherche par gouvernorat ou par nom ; un clic ouvre la fiche de la pharmacie -->
   <section class="card mt-4 p-6">
-    <div class="flex items-baseline justify-between"><h4 class="text-lg font-bold text-ink-900">Où le trouver</h4><span class="text-xs text-ink-400">Pharmacies qui ont encore du quota ce mois-ci</span></div>
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h4 class="text-lg font-bold text-ink-900">Où le trouver</h4>
+        <p class="text-xs text-ink-400">Pharmacies qui ont encore ce médicament ce mois-ci · touchez une pharmacie pour voir son adresse</p>
+      </div>
+      <label class="relative block w-full sm:w-72">
+        <mv-icon name="search" [size]="16" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
+        <input class="field bg-white py-2.5 pl-11 text-sm" placeholder="Pharmacie, ville, gouvernorat…" [value]="rechercheLieu()" (input)="rechercheLieu.set($any($event.target).value)" />
+      </label>
+    </div>
+
+    @if (gouvernorats().length > 1) {
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button (click)="gouvernorat.set(null)" class="rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ !gouvernorat() ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow-lg' : 'bg-white text-ink-500 ring-1 ring-ink-100 hover:text-ink-900' }}">Tous les gouvernorats</button>
+        @for (g of gouvernorats(); track g.nom) {
+          <button (click)="gouvernorat.set(gouvernorat() === g.nom ? null : g.nom)" class="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition {{ gouvernorat() === g.nom ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow-lg' : 'bg-white text-ink-500 ring-1 ring-ink-100 hover:text-ink-900' }}">
+            <mv-icon name="map-pin" [size]="13" /> {{ g.nom }} <span class="opacity-60">{{ g.nb }}</span>
+          </button>
+        }
+      </div>
+    }
+
     <ul class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      @for (d of dispo(); track d.pharmacieId; let i = $index) {
-        <li class="enter flex items-center justify-between gap-3 rounded-2xl border border-ink-100 bg-white/70 p-4" [style.animation-delay.ms]="i * 60">
-          <span class="flex min-w-0 items-center gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="cross" [size]="18" /></span>
-            <span class="min-w-0"><span class="block truncate font-bold text-ink-900">{{ d.nom }}</span><span class="text-xs text-ink-400">{{ d.ville }}</span></span></span>
-          <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
+      @for (d of dispoFiltree(); track d.pharmacieId; let i = $index) {
+        <li class="enter" [style.animation-delay.ms]="i * 50">
+          <button (click)="pharmacieVue.set(d)" class="group flex w-full items-start gap-3 rounded-2xl border border-ink-100 bg-white/70 p-4 text-left transition hover:-translate-y-0.5 hover:border-aqua-200 hover:shadow-[0_18px_40px_-26px_rgba(41,87,204,.6)]">
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="cross" [size]="18" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block font-bold leading-snug text-ink-900">{{ d.nom }}</span>
+              @if (d.adresse) { <span class="mt-0.5 block text-xs text-ink-500">{{ d.adresse }}</span> }
+              <span class="mt-1 flex items-center gap-1 text-xs text-ink-400"><mv-icon name="map-pin" [size]="12" /> {{ d.ville }}{{ d.gouvernorat !== d.ville ? ' · ' + d.gouvernorat : '' }}</span>
+            </span>
+            <span class="flex flex-col items-end gap-2">
+              <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
+              <mv-icon name="chevron-right" [size]="16" class="text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-aqua-600" />
+            </span>
+          </button>
         </li>
       } @empty {
-        <li class="col-span-full grid place-items-center gap-2 py-8 text-center text-sm text-ink-400"><mv-pill-icon forme="GELULE" [variante]="0" [size]="52" /> Aucune pharmacie n'a de quota pour ce médicament ce mois-ci.</li>
+        <li class="col-span-full grid place-items-center gap-2 py-8 text-center text-sm text-ink-400"><mv-pill-icon forme="GELULE" [variante]="0" [size]="52" />
+          {{ dispo().length ? 'Aucune pharmacie ne correspond à cette recherche.' : "Aucune pharmacie n'a de quota pour ce médicament ce mois-ci." }}</li>
       }
     </ul>
   </section>
+
+  <!-- fiche d'une pharmacie -->
+  @if (pharmacieVue(); as d) {
+    <mv-side-panel [titre]="d.nom" [surtitre]="d.gouvernorat" (fermer)="pharmacieVue.set(null)">
+      <div class="flex items-center gap-2">
+        <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
+        <span class="text-xs text-ink-400">pour {{ m.nomCommercial }}, ce mois-ci</span>
+      </div>
+
+      <ul class="mt-5 space-y-4 text-sm">
+        <li class="flex gap-3">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="map-pin" [size]="17" /></span>
+          <span><span class="block text-[11px] font-bold uppercase tracking-[0.2em] text-ink-400">Adresse</span>
+            <span class="mt-0.5 block font-semibold text-ink-900">{{ d.adresse || 'Adresse non renseignée' }}</span>
+            <span class="block text-ink-500">{{ d.ville }}{{ d.gouvernorat !== d.ville ? ', gouvernorat de ' + d.gouvernorat : '' }}</span></span>
+        </li>
+        <li class="flex gap-3">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="phone" [size]="16" /></span>
+          <span><span class="block text-[11px] font-bold uppercase tracking-[0.2em] text-ink-400">Téléphone</span>
+            @if (d.telephone) { <a [href]="telephoneLien(d.telephone)" class="mt-0.5 block font-semibold text-aqua-700 hover:underline">{{ d.telephone }}</a> }
+            @else { <span class="mt-0.5 block text-ink-500">Non renseigné</span> }</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="clock" [size]="16" /></span>
+          <span><span class="block text-[11px] font-bold uppercase tracking-[0.2em] text-ink-400">Horaires</span>
+            <span class="mt-0.5 block text-ink-700">{{ horaires(d) || 'Non renseignés : appelez la pharmacie avant de vous déplacer.' }}</span></span>
+        </li>
+      </ul>
+
+      <div class="mt-6 overflow-hidden rounded-2xl ring-1 ring-ink-100">
+        @if (carte(); as url) {
+          <iframe [src]="url" title="Carte : {{ d.nom }}" class="block h-64 w-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        }
+      </div>
+      <p class="mt-2 text-[11px] text-ink-400">Position calculée à partir de l'adresse enregistrée par la pharmacie.</p>
+
+      <div pied class="flex gap-3">
+        <a [href]="itineraire(d)" target="_blank" rel="noopener" class="btn flex-1 bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] py-3 text-sm text-white"><mv-icon name="navigation" [size]="16" /> Itinéraire</a>
+        @if (d.telephone) { <a [href]="telephoneLien(d.telephone)" class="btn btn-soft flex-1 py-3 text-sm"><mv-icon name="phone" [size]="16" /> Appeler</a> }
+      </div>
+    </mv-side-panel>
+  }
 }

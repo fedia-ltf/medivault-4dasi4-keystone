@@ -3,6 +3,8 @@ import { Icon } from '../../../../shared/icon';
 import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
 import { FamillesScene } from '../../components/familles-scene';
+import { SidePanel } from '../../components/side-panel';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CATEGORIES, Categorie, Disponibilite, MedicamentSensible, categorieInfo } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
 
@@ -15,7 +17,7 @@ const VARIANTE: Record<Categorie, number> = { STUPEFIANT: 0, PSYCHOTROPE: 1, ABO
 @Component({
   selector: 'mv-consultation',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CategorieBadge, PillIcon, FamillesScene],
+  imports: [Icon, CategorieBadge, PillIcon, FamillesScene, SidePanel],
   templateUrl: './consultation-page.html'
 })
 export class ConsultationPage {
@@ -54,9 +56,41 @@ export class ConsultationPage {
     return { DISPONIBLE: 'bg-emerald-50 text-emerald-700', BIENTOT_EPUISE: 'bg-sky-50 text-sky-700', INDISPONIBLE: 'bg-rose-50 text-rose-700' }[e];
   }
 
+  // ---------- Où le trouver : recherche par gouvernorat ou par nom, fiche de la pharmacie ----------
+  private sanitizer = inject(DomSanitizer);
+  protected rechercheLieu = signal('');
+  protected gouvernorat = signal<string | null>(null);
+  protected pharmacieVue = signal<Disponibilite | null>(null);
+  /** Les gouvernorats où ce médicament est disponible, avec le nombre de pharmacies */
+  protected gouvernorats = computed(() => {
+    const n = new Map<string, number>();
+    this.dispo().forEach(d => n.set(d.gouvernorat, (n.get(d.gouvernorat) ?? 0) + 1));
+    return [...n.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([nom, nb]) => ({ nom, nb }));
+  });
+  protected dispoFiltree = computed(() => {
+    const q = normaliser(this.rechercheLieu()), g = this.gouvernorat();
+    return this.dispo().filter(d => (!g || d.gouvernorat === g)
+      && (!q || normaliser(`${d.nom} ${d.ville} ${d.adresse ?? ''} ${d.gouvernorat}`).includes(q)));
+  });
+  /** Carte (Google Maps, sans clé) centrée sur l'adresse de la pharmacie */
+  protected carte = computed<SafeResourceUrl | null>(() => {
+    const d = this.pharmacieVue();
+    return d ? this.sanitizer.bypassSecurityTrustResourceUrl(`https://www.google.com/maps?q=${encodeURIComponent(this.lieu(d))}&output=embed`) : null;
+  });
+  protected lieu(d: Disponibilite) { return [d.nom, d.adresse, d.ville, 'Tunisie'].filter(Boolean).join(', '); }
+  protected itineraire(d: Disponibilite) { return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(this.lieu(d))}`; }
+  protected telephoneLien(t: string) { return 'tel:' + t.replace(/[^\d+]/g, ''); }
+  protected horaires(d: Disponibilite) {
+    if (!d.heureDebut || !d.heureFin) return '';
+    const J: Record<string, string> = { MONDAY: 'Lun', TUESDAY: 'Mar', WEDNESDAY: 'Mer', THURSDAY: 'Jeu', FRIDAY: 'Ven', SATURDAY: 'Sam', SUNDAY: 'Dim' };
+    const jours = (d.jours ?? []).map(j => J[j] ?? j).join(' · ');
+    return `${jours ? jours + ' — ' : ''}${d.heureDebut.slice(0, 5)} – ${d.heureFin.slice(0, 5)}`;
+  }
+
   protected ouvrir(m: MedicamentSensible) {
     this.choisi.set(m);
     this.dispo.set([]);
+    this.rechercheLieu.set(''); this.gouvernorat.set(null); this.pharmacieVue.set(null);
     this.s.disponibilites(m.id).subscribe(d => this.dispo.set(d));
     window.scrollTo({ top: 0 });
   }

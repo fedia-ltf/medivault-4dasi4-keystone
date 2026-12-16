@@ -51,13 +51,17 @@ export interface VenteSensible {
 }
 
 /** Les pharmacies appartiennent au pharmacie-service : ici seulement de quoi les afficher */
-export interface Pharmacie { id: number; nom: string; ville: string; }
+export interface Pharmacie { id: number; nom: string; ville: string; adresse?: string; telephone?: string; jours?: string[]; heureDebut?: string; heureFin?: string; }
 
 export interface LotRequest { medicamentId: number; mois: string; quantite: number; pharmacieIds: number[]; renouvelable: boolean; }
 export interface ResultatLot { creees: Attribution[]; ignorees: number[]; }
 
 export type EtatDisponibilite = 'DISPONIBLE' | 'BIENTOT_EPUISE' | 'INDISPONIBLE';
-export interface Disponibilite { pharmacieId: number; nom: string; ville: string; restant: number; etat: EtatDisponibilite; }
+export interface Disponibilite {
+  pharmacieId: number; nom: string; ville: string; restant: number; etat: EtatDisponibilite;
+  /** Coordonnées de la pharmacie (compte du user-service) et son gouvernorat, pour la fiche et la recherche par région */
+  adresse?: string; telephone?: string; jours?: string[]; heureDebut?: string; heureFin?: string; gouvernorat: string;
+}
 
 export interface Bilan {
   attribuee: number; vendue: number; restant: number; taux: number; avertissements: number; statut: StatutAttribution;

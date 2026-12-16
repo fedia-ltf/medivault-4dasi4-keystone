@@ -7,6 +7,7 @@ import {
   ResultatLot, ResultatVente, StatutAttribution, VenteSensible, EtapeVente, moisDe,
   PrevisionMedicament, RisquePharmacie, TentativeRefusee
 } from '../models/sensible.model';
+import { gouvernoratDe } from '../models/gouvernorats';
 
 // ---------------------------------------------------------------------------
 // Service du medicament-service (via la Gateway : /api/**).
@@ -27,7 +28,7 @@ const depuisBack = (id: unknown): unknown => {
 };
 
 /** Un compte « pharmacien » tel que le renvoie le user-service */
-interface ComptePharmacie { id: string; nom: string; prenom: string; nomEtablissement?: string; ville?: string; }
+interface ComptePharmacie { id: string; nom: string; prenom: string; nomEtablissement?: string; ville?: string; adresse?: string; telephone?: string; joursTravail?: string[]; heureDebut?: string; heureFin?: string; }
 
 /** Les pharmacies viennent du user-service (comptes PHARMACIEN) : la liste se remplit au chargement */
 export const PHARMACIES: Pharmacie[] = [];
@@ -124,7 +125,10 @@ export class SensibleService {
     const comptes = [...liste].sort((a, b) => (a.id === 'pharmacie-centrale' ? -1 : b.id === 'pharmacie-centrale' ? 1
       : (a.nomEtablissement ?? '').localeCompare(b.nomEtablissement ?? '')));
     Object.keys(ID_BACK).forEach(k => delete ID_BACK[Number(k)]);
-    PHARMACIES.splice(0, PHARMACIES.length, ...comptes.map((c, i) => ({ id: i + 1, nom: c.nomEtablissement ?? `${c.prenom} ${c.nom}`, ville: c.ville ?? '' })));
+    PHARMACIES.splice(0, PHARMACIES.length, ...comptes.map((c, i) => ({
+      id: i + 1, nom: c.nomEtablissement ?? `${c.prenom} ${c.nom}`, ville: c.ville ?? '',
+      adresse: c.adresse, telephone: c.telephone, jours: c.joursTravail, heureDebut: c.heureDebut, heureFin: c.heureFin
+    })));
     comptes.forEach((c, i) => (ID_BACK[i + 1] = c.id));
     // un pharmacien connecté (vrai compte Keycloak) voit SA pharmacie : l'identifiant du compte est celui de la pharmacie
     const moi = this.auth.utilisateur();
@@ -191,7 +195,9 @@ export class SensibleService {
       map(liste => liste.map(d => {
         const id = this.deApi(d).pharmacieId as unknown as number;
         const p = this.pharmacie(id);
-        return { pharmacieId: id, nom: p?.nom ?? `Pharmacie ${d.pharmacieId}`, ville: p?.ville ?? '', restant: d.reste, etat: d.etat } as Disponibilite;
+        return { pharmacieId: id, nom: p?.nom ?? `Pharmacie ${d.pharmacieId}`, ville: p?.ville ?? '', restant: d.reste, etat: d.etat,
+          adresse: p?.adresse, telephone: p?.telephone, jours: p?.jours, heureDebut: p?.heureDebut, heureFin: p?.heureFin,
+          gouvernorat: gouvernoratDe(p?.ville) } as Disponibilite;
       })),
       catchError(() => of([] as Disponibilite[]))
     );

@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, Scroll } from '@angular/router';
+import { filter, take, timeout } from 'rxjs';
 import { Icon } from '../../../../shared/icon';
 import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
@@ -35,8 +38,30 @@ export class ConsultationPage {
     return this.s.medicaments().filter(m => (!c || m.categorie === c) && (!q || normaliser(`${m.nomCommercial} ${m.dci}`).includes(q)));
   });
 
+  // Ce qui est ouvert (médicament, pharmacie) est gardé dans l'adresse de la page (?med=…&ph=…) :
+  // en revenant de Google Maps (onglet fermé, retour arrière, page rechargée sur téléphone), on retrouve la même fiche,
+  // et le bouton « retour » du navigateur ramène de la fiche à la liste.
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private parametres = toSignal(this.route.queryParamMap);
+
   constructor() {
     this.s.charger().subscribe();
+    effect(() => {
+      const q = this.parametres(), meds = this.s.medicaments(), dispo = this.dispo();
+      const medId = Number(q?.get('med')) || null, phId = Number(q?.get('ph')) || null;
+      untracked(() => {
+        if (!medId) {
+          this.pharmacieVue.set(null);
+          if (this.choisi()) this.retourListe();
+          return;
+        }
+        const m = meds.find(x => x.id === medId);
+        if (!m) return;                                     // les médicaments ne sont pas encore chargés
+        if (this.choisi()?.id !== m.id) { this.afficher(m); return; }
+        this.pharmacieVue.set(phId ? dispo.find(d => d.pharmacieId === phId) ?? null : null);
+      });
+    });
   }
 
   protected variante(m: MedicamentSensible) { return VARIANTE[m.categorie]; }
@@ -142,7 +167,16 @@ export class ConsultationPage {
     return `${jours ? jours + ' — ' : ''}${d.heureDebut.slice(0, 5)} – ${d.heureFin.slice(0, 5)}`;
   }
 
-  protected ouvrir(m: MedicamentSensible) {
+  /** Ouvre la fiche d'un médicament (une nouvelle entrée dans l'historique : « retour » revient à la liste) */
+  protected ouvrir(m: MedicamentSensible) { this.router.navigate([], { relativeTo: this.route, queryParams: { med: m.id } }); }
+  protected fermer() { this.router.navigate([], { relativeTo: this.route, queryParams: {} }); }
+  protected voirPharmacie(d: Disponibilite) { this.allerA({ ph: d.pharmacieId }); }
+  protected fermerPharmacie() { this.allerA({ ph: null }); }
+  private allerA(p: Record<string, number | null>) {
+    this.router.navigate([], { relativeTo: this.route, queryParams: p, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  private afficher(m: MedicamentSensible) {
     this.choisi.set(m);
     this.dispo.set([]);
     this.rechercheLieu.set(''); this.gouvernorat.set(null); this.pharmacieVue.set(null); this.annulerProche();
@@ -151,8 +185,12 @@ export class ConsultationPage {
   }
   private injector = inject(Injector);
   /** Retour depuis une fiche : on reprend directement sur la liste, sans rejouer l'ouverture animée */
-  protected fermer() {
+  private retourListe() {
     this.choisi.set(null);
-    afterNextRender(() => this.catalogue()?.nativeElement.scrollIntoView({ block: 'start' }), { injector: this.injector });
+    const versListe = () => this.catalogue()?.nativeElement.scrollIntoView({ block: 'start' });
+    afterNextRender(versListe, { injector: this.injector });
+    // le routeur remonte la page en haut juste après chaque navigation : on redescend sur la liste après lui
+    this.router.events.pipe(filter(e => e instanceof Scroll), take(1), timeout(1000))
+      .subscribe({ next: () => setTimeout(versListe), error: () => {} });
   }
 }

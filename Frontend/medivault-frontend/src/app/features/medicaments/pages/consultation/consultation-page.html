@@ -133,7 +133,7 @@
     <ul class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       @for (d of dispoFiltree(); track d.pharmacieId; let i = $index) {
         <li class="enter" [style.animation-delay.ms]="i * 50">
-          <button (click)="pharmacieVue.set(d)" class="group flex w-full items-start gap-3 rounded-2xl border border-ink-100 bg-white/70 p-4 text-left transition hover:-translate-y-0.5 hover:border-aqua-200 hover:shadow-[0_18px_40px_-26px_rgba(41,87,204,.6)]">
+          <button (click)="voirPharmacie(d)" class="group flex w-full items-start gap-3 rounded-2xl border border-ink-100 bg-white/70 p-4 text-left transition hover:-translate-y-0.5 hover:border-aqua-200 hover:shadow-[0_18px_40px_-26px_rgba(41,87,204,.6)]">
             <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="cross" [size]="18" /></span>
             <span class="min-w-0 flex-1">
               <span class="block font-bold leading-snug text-ink-900">{{ d.nom }}</span>
@@ -158,7 +158,7 @@
 
   <!-- fiche d'une pharmacie -->
   @if (pharmacieVue(); as d) {
-    <mv-side-panel [titre]="d.nom" [surtitre]="d.gouvernorat" (fermer)="pharmacieVue.set(null)">
+    <mv-side-panel [titre]="d.nom" [surtitre]="d.gouvernorat" (fermer)="fermerPharmacie()">
       <div class="flex items-center gap-2">
         <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
         <span class="text-xs text-ink-400">pour {{ m.nomCommercial }}, ce mois-ci</span>
@@ -191,6 +191,8 @@
         }
       </div>
       <p class="mt-2 text-[11px] text-ink-400">Position calculée à partir de l'adresse enregistrée par la pharmacie.</p>
+      <p class="mt-4 flex gap-2 rounded-xl bg-aqua-50/70 px-3 py-2.5 text-xs text-ink-600"><mv-icon name="info" [size]="14" class="mt-0.5 shrink-0 text-aqua-600" />
+        « Itinéraire » ouvre Google Maps à part. Revenez ensuite sur MediVault (onglet précédent, ou bouton retour du téléphone) : vous retrouverez ce médicament et cette pharmacie.</p>
 
       <div pied class="flex gap-3">
         <a [href]="itineraire(d)" target="_blank" rel="noopener" class="btn flex-1 bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] py-3 text-sm text-white"><mv-icon name="navigation" [size]="16" /> Itinéraire</a>

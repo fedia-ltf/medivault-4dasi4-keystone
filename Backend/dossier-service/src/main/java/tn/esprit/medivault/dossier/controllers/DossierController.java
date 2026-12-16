@@ -29,6 +29,16 @@ public class DossierController {
     private final DossierService dossierService;
     private final ConsultationPdfService consultationPdfService;
 
+    @PutMapping("/{id}/informations-medicales")
+    @Operation(summary = "Groupe sanguin, allergies et antécédents (médecin avec un accès ACTIF au dossier)")
+    @ApiResponse(responseCode = "200", description = "Dossier mis à jour")
+    @ApiResponse(responseCode = "403", description = "Pas un médecin actif, ou pas d'accès actif à ce dossier")
+    @ApiResponse(responseCode = "404", description = "Dossier introuvable")
+    public ResponseEntity<DossierResponse> modifierInformationsMedicales(@PathVariable Long id,
+                                                                         @Valid @RequestBody InformationsMedicalesRequest req) {
+        return ResponseEntity.ok(dossierService.modifierInformationsMedicales(id, req));
+    }
+
     @GetMapping("/patient/{patientId}")
     @Operation(summary = "Récupérer le dossier complet d'un patient")
     @ApiResponse(responseCode = "200", description = "Dossier trouvé")

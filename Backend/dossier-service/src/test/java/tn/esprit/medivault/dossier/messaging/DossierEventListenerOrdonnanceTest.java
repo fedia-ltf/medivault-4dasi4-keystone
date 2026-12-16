@@ -51,6 +51,15 @@ class DossierEventListenerOrdonnanceTest {
     }
 
     @Test
+    void annuleeParLeMedecin_statutAnnuleeDansLeDossier() {
+        listener.onOrdonnanceAnnulee(new tn.esprit.medivault.dossier.messaging.events.OrdonnanceAnnulee("2",
+                "ORD-2026-0002", "patient-ahmed", "medecin-karim", "Erreur de posologie", LocalDateTime.now()));
+
+        verify(dossierService).enregistrerOrdonnance(eq("patient-ahmed"), eq(2L), eq("ORD-2026-0002"), any(),
+                eq("medecin-karim"), eq("ANNULEE"), eq(true));
+    }
+
+    @Test
     void statutSansPatient_ignore() {
         listener.onOrdonnanceStatutModifie(new OrdonnanceStatutModifie("2", "ORD-2026-0002", null,
                 "medecin-karim", "DELIVREE", null));

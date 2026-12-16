@@ -5,5 +5,7 @@ public enum StatutOrdonnance {
     VALIDEE,
     PARTIELLEMENT_DELIVREE,
     DELIVREE,
-    EXPIREE
+    EXPIREE,
+    /** Annulée par le médecin avant délivrance (événement ordonnance.annulee) */
+    ANNULEE
 }

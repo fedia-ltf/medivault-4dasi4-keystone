@@ -58,7 +58,7 @@ public class ConsultationAjouteeListener {
 
         log.info("Événement ConsultationAjoutee reçu : cle={}, consultationId={}, patientId={}, medecinId={}",
                 cle, event.consultationId(), event.patientId(), event.medecinId());
-        rendezvousService.traiterConsultationAjoutee(event.patientId(), event.medecinId());
+        rendezvousService.traiterConsultationAjoutee(event.consultationId(), event.patientId(), event.medecinId());
     }
 
     private boolean tenterAcquisitionDansTransaction(String cle, String typeEvenement) {

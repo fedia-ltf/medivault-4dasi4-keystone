@@ -10,5 +10,6 @@ public record ConsultationResponse(
         String motif,
         String diagnostic,
         String observations,
-        List<String> analysesDemandees
+        List<String> analysesDemandees,
+        Long rendezVousId
 ) {}

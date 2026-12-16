@@ -63,6 +63,34 @@ public class NotificationEventProcessor {
     }
 
     @Transactional
+    public void traiterOrdonnanceAnnulee(OrdonnanceAnnuleeEvent e, String messageId) {
+        if (e == null || blank(e.patientId())) {
+            return;
+        }
+        String cle = cleAvecFallback("ORDONNANCE_ANNULEE", e.ordonnanceId(), messageId,
+                e.patientId() + ":" + e.code() + ":" + e.date());
+        String motif = blank(e.motif()) ? "" : " Motif : " + e.motif().trim() + ".";
+        enregistrerSiNouveau(cle, "OrdonnanceAnnulee", List.of(
+                new CreerNotificationCommand(
+                        e.patientId(),
+                        "PATIENT",
+                        CategorieNotification.ORDONNANCE,
+                        "OrdonnanceAnnulee",
+                        "ordonnance-service",
+                        "Ordonnance annulée",
+                        "Votre ordonnance " + nonBlankOr(e.code(), "#" + e.ordonnanceId())
+                                + " a été annulée par " + nonBlankOr(e.medecinId(), "votre médecin")
+                                + " : elle ne peut plus être délivrée en pharmacie." + motif,
+                        PrioriteNotification.HAUTE,
+                        "ORDONNANCE",
+                        val(e.ordonnanceId()),
+                        null,
+                        cle,
+                        true
+                )
+        ));
+    }
+
     public void traiterOrdonnanceCreee(OrdonnanceCreeeEvent e, String messageId) {
         if (e == null || blank(e.patientId())) {
             return;

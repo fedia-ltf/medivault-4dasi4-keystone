@@ -30,4 +30,5 @@ public class RendezVousResponse {
     private Long nouveauRendezVousId;
     private boolean reprogrammationRefusee;
     private LocalDateTime dateReprogrammation;
+    private Long consultationId;
 }

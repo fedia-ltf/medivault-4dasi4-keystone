@@ -6,10 +6,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import tn.esprit.medivault.ordonnance.clients.DossierClient;
+import tn.esprit.medivault.ordonnance.clients.RendezvousClient;
 
 import tn.esprit.medivault.ordonnance.dto.*;
 import tn.esprit.medivault.ordonnance.entity.*;
 import tn.esprit.medivault.ordonnance.exceptions.*;
+import tn.esprit.medivault.ordonnance.messaging.OrdonnanceAnnuleeEvent;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeEvent;
 import tn.esprit.medivault.ordonnance.messaging.OrdonnanceCreeeMail;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,17 +37,30 @@ public class OrdonnanceService {
     private final DossierClient dossierClient;
     private final RabbitTemplate rabbitTemplate;
     private final ApplicationEventPublisher evenements;
+    private final RendezvousClient rendezvousClient;
 
     public OrdonnanceService(OrdonnanceRepository repository, DossierClient dossierClient, RabbitTemplate rabbitTemplate,
-                             ApplicationEventPublisher evenements) {
+                             ApplicationEventPublisher evenements, RendezvousClient rendezvousClient) {
         this.repository = repository;
         this.dossierClient = dossierClient;
         this.rabbitTemplate = rabbitTemplate;
         this.evenements = evenements;
+        this.rendezvousClient = rendezvousClient;
     }
 
     @Transactional
     public OrdonnanceResponseDTO creer(OrdonnanceRequestDTO request) {
+        // 1) Appel synchrone rendezvous-service : la consultation de l'ordonnance doit venir d'un rendez-vous
+        //    de ce patient avec ce médecin (sinon 409). Service en panne : EN_ATTENTE_VERIFICATION.
+        if (request.getConsultationId() != null) {
+            try {
+                verifierRendezVousDeLaConsultation(request);
+            } catch (ServiceIndisponibleException e) {
+                return saveEnAttente(request);
+            }
+        }
+
+        // 2) Appel synchrone dossier-service : allergies du patient
         List<String> allergies;
         try {
             allergies = dossierClient.getAllergies(request.getPatientId()).getAllergies();
@@ -120,6 +135,10 @@ public class OrdonnanceService {
     public OrdonnanceResponseDTO modifier(Long ordonnanceId, OrdonnanceRequestDTO request) {
         Ordonnance ordonnance = repository.findById(ordonnanceId)
                 .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        if (ordonnance.getStatut() == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + ordonnance.getCode()
+                    + " est annulée : elle ne peut plus être modifiée.");
+        }
 
         ordonnance.setPatientId(request.getPatientId());
         ordonnance.setMedecinId(request.getMedecinId());
@@ -128,6 +147,46 @@ public class OrdonnanceService {
         ajouterLignes(ordonnance, request);
 
         return toDto(repository.save(ordonnance));
+    }
+
+    /**
+     * Annulation par le médecin prescripteur d'une ordonnance pas encore délivrée.
+     * Communication asynchrone : publie OrdonnanceAnnulee (ordonnance.annulee) vers dossier-service et
+     * notification-service. Si RabbitMQ est arrêté, l'annulation reste enregistrée.
+     */
+    @Transactional
+    public OrdonnanceResponseDTO annuler(Long ordonnanceId, String medecinId, String motif) {
+        Ordonnance o = repository.findById(ordonnanceId)
+                .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        StatutOrdonnance actuel = statutEffectif(o, LocalDate.now());
+        if (actuel == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + o.getCode() + " est déjà annulée.");
+        }
+        if (actuel == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'ordonnance " + o.getCode() + " a expiré le "
+                    + o.getDateExpiration() + " : elle ne peut plus être annulée.");
+        }
+        if (actuel == StatutOrdonnance.DELIVREE || actuel == StatutOrdonnance.PARTIELLEMENT_DELIVREE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + o.getCode()
+                    + " a déjà été délivrée (même partiellement) : elle ne peut plus être annulée.");
+        }
+        if (medecinId != null && !medecinId.equals(o.getMedecinId())) {
+            throw new OrdonnanceNonAnnulableException("Seul le médecin prescripteur (" + o.getMedecinId()
+                    + ") peut annuler l'ordonnance " + o.getCode() + ".");
+        }
+        o.setStatut(StatutOrdonnance.ANNULEE);
+        Ordonnance saved = repository.save(o);
+
+        String motifPropre = motif == null || motif.isBlank() ? null : motif.trim();
+        OrdonnanceAnnuleeEvent event = new OrdonnanceAnnuleeEvent(saved.getId(), saved.getCode(), saved.getPatientId(),
+                saved.getMedecinId(), motifPropre, LocalDateTime.now());
+        try {
+            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY_ANNULEE, event);
+            log.info("Ordonnance {} annulée : événement OrdonnanceAnnulee publié", saved.getCode());
+        } catch (AmqpException e) {
+            log.warn("Ordonnance {} annulée, mais événement non envoyé : RabbitMQ indisponible", saved.getCode(), e);
+        }
+        return toDto(saved);
     }
 
     @Transactional
@@ -178,6 +237,22 @@ public class OrdonnanceService {
     public OrdonnanceResponseDTO modifierStatut(Long ordonnanceId, StatutOrdonnance statut) {
         Ordonnance ordonnance = repository.findById(ordonnanceId)
                 .orElseThrow(() -> new OrdonnanceNotFoundException(String.valueOf(ordonnanceId)));
+        if (ordonnance.getStatut() == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("L'ordonnance " + ordonnance.getCode()
+                    + " a été annulée par le médecin : son état ne peut plus être modifié.");
+        }
+        if (statut == StatutOrdonnance.ANNULEE) {
+            throw new OrdonnanceNonAnnulableException("Seul le médecin prescripteur annule une ordonnance"
+                    + " (action « Annuler l'ordonnance »).");
+        }
+        if (statut == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'expiration est automatique : l'ordonnance " + ordonnance.getCode()
+                    + " passera « Expirée » d'elle-même après le " + ordonnance.getDateExpiration() + ".");
+        }
+        if (statutEffectif(ordonnance, LocalDate.now()) == StatutOrdonnance.EXPIREE) {
+            throw new OrdonnanceExpireeException("L'ordonnance " + ordonnance.getCode() + " a expiré le "
+                    + ordonnance.getDateExpiration() + " : son état ne peut plus être modifié.");
+        }
         if (ordonnance.isStatutModifieParPharmacien()) {
             throw new StatutOrdonnanceVerrouilleeException(ordonnance.getCode());
         }
@@ -202,6 +277,22 @@ public class OrdonnanceService {
             log.warn("Statut de l'ordonnance {} enregistré, mais événement non envoyé : RabbitMQ indisponible",
                     o.getCode(), e);
         }
+    }
+
+    private void verifierRendezVousDeLaConsultation(OrdonnanceRequestDTO request) {
+        Long consultationId = request.getConsultationId();
+        RendezVousDTO rdv = rendezvousClient.getRendezVousParConsultation(consultationId);
+        if (rdv == null || !java.util.Objects.equals(request.getPatientId(), rdv.getPatientId())) {
+            throw new RendezVousInvalideException("Le rendez-vous de la consultation " + consultationId
+                    + " ne concerne pas le patient " + request.getPatientId() + " : ordonnance refusée");
+        }
+        if (request.getMedecinId() != null && !request.getMedecinId().equals(rdv.getProfessionnelId())) {
+            throw new RendezVousInvalideException("Le rendez-vous de la consultation " + consultationId
+                    + " a eu lieu avec " + rdv.getProfessionnelId() + ", pas avec " + request.getMedecinId()
+                    + " : ordonnance refusée");
+        }
+        log.info("Consultation {} vérifiée : rendez-vous {} ({}) du patient {} avec {}",
+                consultationId, rdv.getId(), rdv.getStatut(), rdv.getPatientId(), rdv.getProfessionnelId());
     }
 
     private OrdonnanceResponseDTO saveEnAttente(OrdonnanceRequestDTO request) {
@@ -231,10 +322,44 @@ public class OrdonnanceService {
                 .filter(l -> l.getNomMedicament() != null)
                 .filter(l -> allergies.stream()
                         .filter(a -> a != null && !a.isBlank())
-                        .anyMatch(a -> l.getNomMedicament().toLowerCase(Locale.ROOT)
-                                .contains(a.trim().toLowerCase(Locale.ROOT))))
+                        .anyMatch(a -> normaliser(l.getNomMedicament()).contains(normaliser(a))))
                 .map(l -> l.getNomMedicament() + " : allergie déclarée dans le dossier du patient")
                 .toList();
+    }
+
+    private static final java.util.Set<StatutOrdonnance> UTILISABLES = java.util.EnumSet.of(
+            StatutOrdonnance.EN_ATTENTE_VERIFICATION, StatutOrdonnance.VALIDEE, StatutOrdonnance.PARTIELLEMENT_DELIVREE);
+
+    /** Statut réel : une ordonnance encore utilisable dont la date d'expiration est dépassée est EXPIREE. */
+    static StatutOrdonnance statutEffectif(Ordonnance o, LocalDate aujourdhui) {
+        if (o.getDateExpiration() != null && o.getDateExpiration().isBefore(aujourdhui)
+                && UTILISABLES.contains(o.getStatut())) {
+            return StatutOrdonnance.EXPIREE;
+        }
+        return o.getStatut();
+    }
+
+    /** « Pénicilline » = « penicilline » : minuscules, sans accents ni espaces superflus. */
+    static String normaliser(String texte) {
+        String sansAccents = java.text.Normalizer.normalize(texte.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        return sansAccents.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    /**
+     * Ordonnances périmées : celles dont la date d'expiration est passée et qui sont encore utilisables
+     * (en attente, validées, partiellement délivrées) passent EXPIREE ; le statut est publié pour dossier-service.
+     */
+    @Transactional
+    public int expirerOrdonnances(LocalDate aujourdhui) {
+        List<Ordonnance> perimees = repository.findByStatutInAndDateExpirationBefore(UTILISABLES, aujourdhui);
+        for (Ordonnance o : perimees) {
+            o.setStatut(StatutOrdonnance.EXPIREE);
+            repository.save(o);
+            publierStatut(o);
+        }
+        if (!perimees.isEmpty()) log.info("{} ordonnance(s) passée(s) EXPIREE", perimees.size());
+        return perimees.size();
     }
 
     private String prochainCode() {
@@ -268,7 +393,8 @@ public class OrdonnanceService {
         dto.setCode(o.getCode());
         dto.setPatientId(o.getPatientId());
         dto.setMedecinId(o.getMedecinId());
-        dto.setStatut(o.getStatut().name());
+        // date dépassée = EXPIREE tout de suite, même avant le passage de la tâche de nuit
+        dto.setStatut(statutEffectif(o, LocalDate.now()).name());
 
         // Format ISO (2026-11-28) : lu comme LocalDate par soin-domicile-service
         dto.setDateEmission(o.getDateEmission().toString());

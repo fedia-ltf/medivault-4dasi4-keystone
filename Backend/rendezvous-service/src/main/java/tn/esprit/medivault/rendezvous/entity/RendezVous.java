@@ -65,6 +65,10 @@ public class RendezVous {
     @Builder.Default
     private boolean reprogrammationRefusee = false;
 
+    /** Consultation (dossier-service) réalisée lors de ce rendez-vous, renseignée par ConsultationAjoutee. */
+    @Column(name = "consultation_id")
+    private Long consultationId;
+
     @Column(name = "date_reprogrammation")
     private LocalDateTime dateReprogrammation;
 
@@ -74,6 +78,12 @@ public class RendezVous {
 
     public void terminer() {
         this.statut = StatutRdv.TERMINE;
+    }
+
+    /** Clôture le rendez-vous et mémorise la consultation qui y a été faite. */
+    public void terminer(Long consultationId) {
+        terminer();
+        this.consultationId = consultationId;
     }
 
     public void marquerAReprogrammer(Long indispoId) {

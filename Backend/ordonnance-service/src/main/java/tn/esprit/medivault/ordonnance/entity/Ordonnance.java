@@ -32,7 +32,7 @@ public class Ordonnance {
     private LocalDate dateExpiration;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 40, columnDefinition = "varchar(40)")
     private StatutOrdonnance statut;
 
     @Column(nullable = false)

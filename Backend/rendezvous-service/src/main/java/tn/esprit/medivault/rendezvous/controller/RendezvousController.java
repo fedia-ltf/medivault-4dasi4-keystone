@@ -46,6 +46,23 @@ public class RendezvousController {
         return ResponseEntity.ok(responses);
     }
 
+    @GetMapping("/consultation/{consultationId}")
+    @Operation(summary = "Rendez-vous associé à une consultation (404 si aucun)",
+            description = "Appelé en synchrone (OpenFeign) par ordonnance-service avant de créer une ordonnance")
+    public ResponseEntity<RendezVousResponse> getRendezVousParConsultation(
+            @PathVariable("consultationId") Long consultationId) {
+        return ResponseEntity.ok(rendezvousService.getRendezVousParConsultation(consultationId));
+    }
+
+    @GetMapping("/verification")
+    @Operation(summary = "Dernier rendez-vous confirmé entre un patient et un professionnel (404 si aucun)",
+            description = "Appelé en synchrone (OpenFeign) par dossier-service avant d'ajouter une consultation")
+    public ResponseEntity<RendezVousResponse> verifierRendezVousConfirme(
+            @RequestParam("patientId") String patientId,
+            @RequestParam("professionnelId") String professionnelId) {
+        return ResponseEntity.ok(rendezvousService.getDernierRendezVousConfirme(patientId, professionnelId));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Consulter un rendez-vous par son identifiant")
     public ResponseEntity<RendezVousResponse> getRendezVousById(@PathVariable("id") Long id) {

@@ -30,10 +30,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
 
+    @ExceptionHandler(OrdonnanceNonAnnulableException.class)
+    public ProblemDetail handleNonAnnulable(OrdonnanceNonAnnulableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Annulation impossible");
+        return problem;
+    }
+
+    @ExceptionHandler(RendezVousInvalideException.class)
+    public ProblemDetail handleRendezVousInvalide(RendezVousInvalideException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Rendez-vous de la consultation invalide");
+        return problem;
+    }
+
     @ExceptionHandler(OrdonnanceNotFoundException.class)
     public ProblemDetail handleNotFound(OrdonnanceNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Ordonnance introuvable");
+        return problem;
+    }
+
+    @ExceptionHandler(OrdonnanceExpireeException.class)
+    public ProblemDetail handleExpiree(OrdonnanceExpireeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Ordonnance expirée");
         return problem;
     }
 

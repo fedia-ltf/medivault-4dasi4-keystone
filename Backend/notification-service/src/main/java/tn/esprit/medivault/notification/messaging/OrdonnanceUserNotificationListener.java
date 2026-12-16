@@ -5,6 +5,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
+import tn.esprit.medivault.notification.event.OrdonnanceAnnuleeEvent;
 import tn.esprit.medivault.notification.event.OrdonnanceCreeeEvent;
 import tn.esprit.medivault.notification.event.UtilisateurCreeEvent;
 
@@ -26,5 +27,12 @@ public class OrdonnanceUserNotificationListener {
             OrdonnanceCreeeEvent event,
             @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         processor.traiterOrdonnanceCreee(event, messageId);
+    }
+
+    @RabbitListener(queues = "${medivault.rabbitmq.queues.ordonnance-annulee:notification.ordonnance-annulee}")
+    public void onOrdonnanceAnnulee(
+            OrdonnanceAnnuleeEvent event,
+            @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        processor.traiterOrdonnanceAnnulee(event, messageId);
     }
 }

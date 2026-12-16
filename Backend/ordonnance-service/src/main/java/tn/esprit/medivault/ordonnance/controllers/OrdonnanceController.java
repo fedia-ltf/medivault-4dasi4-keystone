@@ -8,6 +8,7 @@ import tn.esprit.medivault.ordonnance.dto.UtilisateurDTO;
 import tn.esprit.medivault.ordonnance.services.OrdonnancePdfService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.medivault.ordonnance.dto.AnnulationRequestDTO;
 import tn.esprit.medivault.ordonnance.dto.OrdonnanceRequestDTO;
 import tn.esprit.medivault.ordonnance.dto.OrdonnanceResponseDTO;
 import tn.esprit.medivault.ordonnance.entity.StatutOrdonnance;
@@ -66,6 +67,16 @@ public class OrdonnanceController {
     public OrdonnanceResponseDTO modifier(@PathVariable Long ordonnanceId,
                                           @RequestBody OrdonnanceRequestDTO request) {
         return service.modifier(ordonnanceId, request);
+    }
+
+    /** Annulation par le médecin (publie OrdonnanceAnnulee). Le médecin connecté vient du JWT (Gateway). */
+    @PutMapping("/{ordonnanceId}/annuler")
+    public OrdonnanceResponseDTO annuler(@PathVariable Long ordonnanceId,
+                                         @RequestBody(required = false) AnnulationRequestDTO request,
+                                         @RequestHeader(value = "X-User-Id", required = false) String userId,
+                                         @RequestHeader(value = "X-User-Role", required = false) String role) {
+        String medecinId = "MEDECIN".equalsIgnoreCase(role) ? userId : null;
+        return service.annuler(ordonnanceId, medecinId, request == null ? null : request.motif());
     }
 
     @DeleteMapping("/{ordonnanceId}")

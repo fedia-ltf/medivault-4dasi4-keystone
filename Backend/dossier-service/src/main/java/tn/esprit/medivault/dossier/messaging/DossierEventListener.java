@@ -108,6 +108,21 @@ public class DossierEventListener {
                 event.code(), event.patientId(), event.statut());
     }
 
+    /** Le médecin a annulé l'ordonnance : elle apparaît (ou passe) ANNULEE dans le dossier médical du patient. */
+    @RabbitListener(queues = RabbitConfig.QUEUE_ORDONNANCE_ANNULEE)
+    public void onOrdonnanceAnnulee(OrdonnanceAnnulee event) {
+        log.info("Événement OrdonnanceAnnulee reçu : ordonnanceId={}, code={}, patientId={}, motif={}",
+                event.ordonnanceId(), event.code(), event.patientId(), event.motif());
+        if (event.patientId() == null || event.code() == null) {
+            log.warn("OrdonnanceAnnulee ignoré : patient ou code absent");
+            return;
+        }
+        LocalDateTime date = event.date() != null ? event.date() : LocalDateTime.now();
+        dossierService.enregistrerOrdonnance(event.patientId(), versLong(event.ordonnanceId()), event.code(),
+                date, event.medecinId(), "ANNULEE", true);
+        log.info("Ordonnance {} du patient {} marquée ANNULEE dans le dossier", event.code(), event.patientId());
+    }
+
     private static Long versLong(String valeur) {
         try {
             return valeur == null ? null : Long.valueOf(valeur.trim());

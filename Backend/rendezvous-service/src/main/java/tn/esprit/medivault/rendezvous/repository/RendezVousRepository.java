@@ -20,6 +20,8 @@ public interface RendezVousRepository extends JpaRepository<RendezVous, Long> {
 
     List<RendezVous> findByPatientId(String patientId);
 
+    Optional<RendezVous> findFirstByConsultationId(Long consultationId);
+
     List<RendezVous> findByPatientIdOrderByCreneauDateDebutDesc(String patientId);
 
     List<RendezVous> findByCreneauProfessionnelId(String professionnelId);

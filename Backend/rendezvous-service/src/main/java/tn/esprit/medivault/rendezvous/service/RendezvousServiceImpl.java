@@ -383,16 +383,36 @@ public class RendezvousServiceImpl implements IRendezvousService {
 
     @Override
     @Transactional
-    public void traiterConsultationAjoutee(String patientId, String medecinId) {
+    public void traiterConsultationAjoutee(Long consultationId, String patientId, String medecinId) {
         rendezVousRepository.findTopByPatientIdAndCreneauProfessionnelIdAndStatutOrderByCreneauDateDebutDesc(
                 patientId, medecinId, StatutRdv.CONFIRME
         ).ifPresent(rdv -> {
-            rdv.terminer();
+            rdv.terminer(consultationId);
             rendezVousRepository.save(rdv);
             waitlistService.marquerDemandeTermineePourRendezVous(rdv.getId());
             log.info("Rendez-vous {} clôturé (TERMINE) suite à la consultation du patient {} chez le médecin {}",
                     rdv.getId(), patientId, medecinId);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RendezVousResponse getRendezVousParConsultation(Long consultationId) {
+        return rendezVousRepository.findFirstByConsultationId(consultationId)
+                .map(this::mapToRendezVousResponse)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun rendez-vous associé à la consultation " + consultationId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RendezVousResponse getDernierRendezVousConfirme(String patientId, String professionnelId) {
+        return rendezVousRepository.findTopByPatientIdAndCreneauProfessionnelIdAndStatutOrderByCreneauDateDebutDesc(
+                        patientId, professionnelId, StatutRdv.CONFIRME)
+                .map(this::mapToRendezVousResponse)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun rendez-vous confirmé entre le patient " + patientId
+                                + " et le professionnel " + professionnelId));
     }
 
     @Override
@@ -584,6 +604,7 @@ public class RendezvousServiceImpl implements IRendezvousService {
                 .nouveauRendezVousId(rdv.getNouveauRendezVousId())
                 .reprogrammationRefusee(rdv.isReprogrammationRefusee())
                 .dateReprogrammation(rdv.getDateReprogrammation())
+                .consultationId(rdv.getConsultationId())
                 .build();
     }
 }

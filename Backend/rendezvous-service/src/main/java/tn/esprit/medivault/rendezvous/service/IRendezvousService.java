@@ -38,7 +38,19 @@ public interface IRendezvousService {
 
     void supprimerRendezVous(Long id);
 
-    void traiterConsultationAjoutee(String patientId, String medecinId);
+    void traiterConsultationAjoutee(Long consultationId, String patientId, String medecinId);
+
+    /**
+     * Rendez-vous au cours duquel la consultation a été faite (appel synchrone d'ordonnance-service
+     * avant de créer une ordonnance rattachée à cette consultation). 404 s'il n'y en a aucun.
+     */
+    RendezVousResponse getRendezVousParConsultation(Long consultationId);
+
+    /**
+     * Dernier rendez-vous CONFIRME entre un patient et un professionnel (appel synchrone de dossier-service
+     * avant d'ajouter une consultation). 404 s'il n'y en a aucun.
+     */
+    RendezVousResponse getDernierRendezVousConfirme(String patientId, String professionnelId);
 
     List<CreneauResponse> getCreneauxAlternatifs(Long rendezVousId);
 

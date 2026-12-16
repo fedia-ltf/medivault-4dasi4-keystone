@@ -45,20 +45,38 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
             </button>
           }
         </div>
-        <div class="mt-5 grid gap-4 sm:grid-cols-2">
-          <label class="text-sm font-medium text-ink-600">Patient ID
-            <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
-                   type="text" placeholder="patient-ahmed" name="patientId" [(ngModel)]="saisie.patientId"
-                   list="mes-patients" [readonly]="patientVerrouille()" [required]="!patientVerrouille()">
-            <datalist id="mes-patients">
-              @for (patientId of tousLesPatients(); track patientId) {
-                <option [value]="patientId">{{ nomPatient(patientId) }}</option>
-              }
-            </datalist>
+        <!-- Le patient est choisi par son NOM (l'identifiant user-service part en coulisse) ;
+             le médecin connecté signe l'ordonnance : pas de champ « Médecin ID » pour lui -->
+        <div class="mt-5 grid gap-4" [class.sm:grid-cols-2]="!estMedecin()">
+          <label class="text-sm font-medium text-ink-600">Patient
+            @if (patientVerrouille()) {
+              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" name="patientNom" [value]="nomPatient(saisie.patientId ?? '')" readonly>
+            } @else {
+              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="patientId" [(ngModel)]="saisie.patientId" (ngModelChange)="chargerConsultationsDuPatient($event)" required>
+                <option [ngValue]="null" disabled>Choisir un patient</option>
+                @for (patientId of patientsParNom(); track patientId) {
+                  <option [ngValue]="patientId">{{ nomPatient(patientId) }}</option>
+                }
+              </select>
+            }
           </label>
-          <label class="text-sm font-medium text-ink-600">Médecin ID
-            <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" placeholder="medecin-karim" name="medecinId" [(ngModel)]="saisie.medecinId" [readonly]="estMedecin()" required>
-          </label>
+          <!-- Consultation : ordonnance-service appelle rendezvous-service pour vérifier son rendez-vous -->
+          @if (ordonnanceEnEdition() === null) {
+            <label class="text-sm font-medium text-ink-600">Consultation
+              <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" name="consultationId" [(ngModel)]="saisie.consultationId">
+                <option [ngValue]="null">— Sans consultation —</option>
+                @for (c of consultationsDuPatient(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.date | date: 'dd/MM/yyyy HH:mm' }} — {{ c.motif }}{{ c.rendezVousId ? ' (RDV #' + c.rendezVousId + ')' : '' }}</option>
+                }
+              </select>
+              <span class="mt-1 block text-xs text-ink-400">Le rendez-vous de la consultation est vérifié auprès de rendezvous-service.</span>
+            </label>
+          }
+          @if (!estMedecin()) {
+            <label class="text-sm font-medium text-ink-600">Médecin ID
+              <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none transition focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10" type="text" placeholder="medecin-karim" name="medecinId" [(ngModel)]="saisie.medecinId" required>
+            </label>
+          }
         </div>
         @for (ligne of lignes; track $index; let i = $index) {
           <div class="mt-5 rounded-2xl border border-ink-100 bg-ink-50/40 p-4">
@@ -309,12 +327,16 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                   </ul>
                   <p class="mt-2 text-xs text-ink-400">Prescrite par {{ ordonnance.medecinId }}</p>
 
-                  @if (!ordonnance.statutModifieParPharmacien) {
+                  @if (ordonnance.statut === 'EXPIREE') {
+                    <p class="mt-4 text-xs font-semibold text-rose-600">Expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} : plus modifiable.</p>
+                  } @else if (ordonnance.statut === 'ANNULEE') {
+                    <p class="mt-4 text-xs font-semibold text-ink-600">Annulée par le médecin : à ne pas délivrer.</p>
+                  } @else if (!ordonnance.statutModifieParPharmacien) {
                     <div class="mt-4 flex gap-2">
                       <select class="flex-1 rounded-xl border border-ink-100 bg-white px-3 py-2 text-sm text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
                               [ngModel]="etatChoisi(ordonnance)" (ngModelChange)="choisirEtat(ordonnance, $event)" [name]="'etat-' + ordonnance.id"
                               aria-label="Nouvel état de l'ordonnance">
-                        @for (statut of statuts; track statut.value) {
+                        @for (statut of statutsModifiables; track statut.value) {
                           <option [value]="statut.value">{{ statut.label }}</option>
                         }
                       </select>
@@ -434,7 +456,17 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               <p class="text-sm font-semibold text-ink-800">Prescripteur</p>
               <p class="mt-1 text-sm text-ink-500">Médecin ID : {{ ordonnance.medecinId }}</p>
             </div>
-            @if (estPharmacien() && !ordonnance.statutModifieParPharmacien) {
+            @if (ordonnance.statut === 'EXPIREE') {
+              <p class="mt-5 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                Ordonnance expirée le {{ ordonnance.dateExpiration | date: 'dd/MM/yyyy' }} (3 mois après sa rédaction) :
+                elle ne peut plus être délivrée ni modifiée. Une nouvelle ordonnance est nécessaire.
+              </p>
+            } @else if (ordonnance.statut === 'ANNULEE') {
+              <p class="mt-5 rounded-2xl border border-ink-200 bg-ink-50 px-4 py-3 text-sm text-ink-700">
+                Ordonnance annulée par le médecin : elle ne peut plus être délivrée ni modifiée.
+                Le dossier médical et le patient ont été prévenus (événement OrdonnanceAnnulee).
+              </p>
+            } @else if (estPharmacien() && !ordonnance.statutModifieParPharmacien) {
               <section class="mt-5 rounded-2xl border border-amber-100 bg-amber-50/70 p-4">
                 <p class="text-sm font-semibold text-ink-800">Modifier l’état de l’ordonnance</p>
                 <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -442,7 +474,7 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
                     Nouvel état
                     <select class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none focus:border-aqua-400 focus:ring-4 focus:ring-aqua-400/10"
                             [ngModel]="statutEnModification()" (ngModelChange)="statutEnModification.set($event)">
-                      @for (statut of statuts; track statut.value) {
+                      @for (statut of statutsModifiables; track statut.value) {
                         <option [value]="statut.value">{{ statut.label }}</option>
                       }
                     </select>
@@ -458,6 +490,24 @@ import { OrdonnancesScene } from '../components/ordonnances-scene';
               <p class="mt-5 rounded-2xl border border-ink-100 bg-ink-50 px-4 py-3 text-sm text-ink-500">
                 L’état a déjà été modifié par le pharmacien et ne peut plus être changé.
               </p>
+            }
+            @if (annulable(ordonnance)) {
+              <section class="mt-5 rounded-2xl border border-rose-100 bg-rose-50/60 p-4">
+                <p class="text-sm font-semibold text-ink-800">Annuler l’ordonnance</p>
+                <p class="mt-1 text-xs text-ink-500">Possible tant qu’elle n’a pas été délivrée. Le patient est notifié et le dossier médical mis à jour.</p>
+                <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <label class="flex-1 text-sm font-medium text-ink-600">
+                    Motif (facultatif)
+                    <input class="mt-1 w-full rounded-xl border border-ink-100 bg-white px-3 py-2.5 text-ink-900 outline-none focus:border-rose-300 focus:ring-4 focus:ring-rose-200/40"
+                           type="text" name="motifAnnulation" maxlength="200" placeholder="Ex. erreur de posologie"
+                           [ngModel]="motifAnnulation()" (ngModelChange)="motifAnnulation.set($event)">
+                  </label>
+                  <button class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          type="button" [disabled]="chargement()" (click)="annulerOrdonnance(ordonnance)">
+                    {{ chargement() ? 'Annulation...' : 'Annuler l’ordonnance' }}
+                  </button>
+                </div>
+              </section>
             }
             <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               @if (!estPatient() && !estPharmacien()) {
@@ -514,7 +564,10 @@ export class OrdonnancesPage {
   /** Catalogue des médicaments sensibles (medicament-service) : un médicament sensible se CHOISIT ici, son id est celui du catalogue. */
   protected readonly catalogueSensible = signal<MedicamentCatalogue[]>([]);
   protected readonly utilisateur = this.auth.utilisateur;
-  protected readonly saisie = { patientId: null as string | null, medecinId: null as string | null };
+  protected readonly saisie = { patientId: null as string | null, medecinId: null as string | null, consultationId: null as number | null };
+
+  /** Consultations du patient choisi (dossier-service), pour rattacher l'ordonnance à l'une d'elles */
+  protected readonly consultationsDuPatient = signal<ConsultationChoix[]>([]);
   protected readonly lignes: LigneSaisie[] = [this.nouvelleLigne()];
   protected readonly ordonnances = signal<Ordonnance[]>([]);
   protected readonly patients = signal<string[]>([]);
@@ -547,7 +600,8 @@ export class OrdonnancesPage {
     { value: 'VALIDEE', label: 'Validées' },
     { value: 'PARTIELLEMENT_DELIVREE', label: 'Partielles' },
     { value: 'DELIVREE', label: 'Délivrées' },
-    { value: 'EXPIREE', label: 'Expirées' }
+    { value: 'EXPIREE', label: 'Expirées' },
+    { value: 'ANNULEE', label: 'Annulées' }
   ];
   protected readonly mesPatientsIds = signal<string[]>([]);
   protected readonly statuts = [
@@ -555,8 +609,11 @@ export class OrdonnancesPage {
     { value: 'VALIDEE', label: 'Validée' },
     { value: 'PARTIELLEMENT_DELIVREE', label: 'Partiellement délivrée' },
     { value: 'DELIVREE', label: 'Délivrée' },
-    { value: 'EXPIREE', label: 'Expirée' }
+    { value: 'EXPIREE', label: 'Expirée' },
+    { value: 'ANNULEE', label: 'Annulée' }
   ];
+  /** « Expirée » n'est jamais choisi à la main (expiration automatique) ; « Annulée » est réservé au médecin. */
+  protected readonly statutsModifiables = this.statuts.filter(s => s.value !== 'EXPIREE' && s.value !== 'ANNULEE');
   protected readonly estPatient = () => this.auth.utilisateur()?.role === 'PATIENT';
   protected readonly estMedecin = () => this.auth.utilisateur()?.role === 'MEDECIN';
   protected readonly estPharmacien = () => this.auth.utilisateur()?.role === 'PHARMACIEN';
@@ -610,6 +667,7 @@ export class OrdonnancesPage {
       VALIDEE: 'bg-emerald-50 text-emerald-700',
       EN_ATTENTE_VERIFICATION: 'bg-amber-50 text-amber-700',
       EXPIREE: 'bg-rose-50 text-rose-700',
+      ANNULEE: 'bg-ink-100 text-ink-500 line-through',
       PARTIELLEMENT_DELIVREE: 'bg-violet-50 text-violet-700',
       DELIVREE: 'bg-sky-50 text-sky-700'
     }[statut] ?? 'bg-ink-100 text-ink-600';
@@ -639,9 +697,14 @@ export class OrdonnancesPage {
     ligne.nomMedicament = '';
   }
 
-  /** Le nom vient du catalogue : l'ordonnance et medicament-service parlent du même médicament. */
+  /**
+   * Le nom vient du catalogue : l'ordonnance et medicament-service parlent du même médicament.
+   * La molécule (DCI) est ajoutée au nom, « Subutex 8 mg (buprénorphine) » : le contrôle d'allergie
+   * d'ordonnance-service la reconnaît aussi bien que le nom commercial.
+   */
   protected choisirSensible(ligne: LigneSaisie, id: number | null) {
-    ligne.nomMedicament = this.sensibleDuCatalogue(id)?.nomCommercial ?? '';
+    const m = this.sensibleDuCatalogue(id);
+    ligne.nomMedicament = !m ? '' : m.dci?.trim() ? `${m.nomCommercial} (${m.dci.trim()})` : m.nomCommercial;
   }
 
   /**
@@ -739,6 +802,11 @@ export class OrdonnancesPage {
     });
   }
 
+  /** Patients triés par nom pour la liste de la nouvelle ordonnance. */
+  protected patientsParNom(): string[] {
+    return [...this.tousLesPatients()].sort((a, b) => this.nomPatient(a).localeCompare(this.nomPatient(b)));
+  }
+
   protected nomPatient(patientId: string): string {
     if (this.estPatient() && patientId === this.auth.id()) return this.auth.nom();
     return this.nomsPatients()[patientId] ?? patientId;
@@ -788,8 +856,28 @@ export class OrdonnancesPage {
     this.succes.set('');
     this.saisie.patientId = patientId;
     this.saisie.medecinId = this.medecinConnecte() ?? this.saisie.medecinId;
+    this.chargerConsultationsDuPatient(patientId);
     this.lignes.splice(0, this.lignes.length, this.nouvelleLigne());
     this.creationOrdonnance.set(true);
+  }
+
+  /** Consultations du patient (les plus récentes d'abord) ; un médecin ne voit que les siennes. */
+  protected chargerConsultationsDuPatient(patientId: string | null) {
+    this.saisie.consultationId = null;
+    this.consultationsDuPatient.set([]);
+    if (!patientId) return;
+    const medecinId = this.medecinConnecte();
+    this.http.get<{ consultations?: ConsultationChoix[] }>(`/api/dossiers/patient/${encodeURIComponent(patientId)}`).subscribe({
+      next: dossier => {
+        if (this.saisie.patientId !== patientId) return;
+        const liste = (dossier.consultations ?? [])
+          .filter(c => !medecinId || c.medecinId === medecinId)
+          .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+        this.consultationsDuPatient.set(liste);
+        this.saisie.consultationId = liste[0]?.id ?? null;
+      },
+      error: () => this.consultationsDuPatient.set([])
+    });
   }
 
   protected fermerCreation() {
@@ -848,6 +936,36 @@ export class OrdonnancesPage {
 
   protected fermerDetails() {
     this.ordonnanceSelectionnee.set(null);
+  }
+
+  /** Motif saisi dans le détail avant d'annuler */
+  protected readonly motifAnnulation = signal('');
+
+  /** Le médecin prescripteur peut annuler tant que l'ordonnance n'est pas délivrée (ni expirée, ni annulée). */
+  protected annulable(ordonnance: Ordonnance): boolean {
+    return this.estMedecin() && ordonnance.medecinId === this.medecinConnecte()
+      && (ordonnance.statut === 'EN_ATTENTE_VERIFICATION' || ordonnance.statut === 'VALIDEE');
+  }
+
+  protected annulerOrdonnance(ordonnance: Ordonnance) {
+    if (!confirm(`Annuler définitivement l’ordonnance ${ordonnance.code} ? Elle ne pourra plus être délivrée.`)) return;
+    this.chargement.set(true);
+    this.erreur.set('');
+    this.succes.set('');
+    const motif = this.motifAnnulation().trim() || null;
+    this.api.annuler(ordonnance.id, motif).subscribe({
+      next: updated => {
+        this.chargement.set(false);
+        this.motifAnnulation.set('');
+        this.ordonnanceSelectionnee.set(updated);
+        this.ordonnances.update(liste => liste.map(item => item.id === updated.id ? updated : item));
+        this.succes.set(`${updated.code} annulée : ${this.nomPatient(updated.patientId)} est prévenu et son dossier médical est mis à jour.`);
+      },
+      error: (e: { error?: { detail?: string } }) => {
+        this.chargement.set(false);
+        this.erreur.set(e.error?.detail ?? 'L’annulation a été refusée par le serveur.');
+      }
+    });
   }
 
   protected modifierStatut(ordonnance: Ordonnance) {
@@ -930,6 +1048,7 @@ export class OrdonnancesPage {
   protected creer() {
     this.erreur.set('');
     this.succes.set('');
+    if (this.estMedecin()) this.saisie.medecinId = this.medecinConnecte();   // le médecin connecté signe l'ordonnance
     for (const ligne of this.lignes) {       // courant : id déduit du nom ; sensible : id du catalogue
       if (!ligne.sensible && ligne.nomMedicament.trim()) ligne.medicamentId = this.identifiantCourant(ligne.nomMedicament);
     }
@@ -949,6 +1068,7 @@ export class OrdonnancesPage {
     const request: OrdonnanceRequest = {
       patientId,
       medecinId: this.saisie.medecinId,
+      ...(this.ordonnanceEnEdition() === null && this.saisie.consultationId !== null ? { consultationId: this.saisie.consultationId } : {}),
       lignes: this.lignes.map(ligne => ({
         medicamentId: ligne.medicamentId!,
         nomMedicament: ligne.nomMedicament,
@@ -975,7 +1095,15 @@ export class OrdonnancesPage {
         }
         this.charger();
       },
-      error: () => { this.chargement.set(false); this.erreur.set('La création a été refusée par le serveur.'); }
+      error: (e: { status?: number; error?: { detail?: string; conflits?: string[] } }) => {
+        this.chargement.set(false);
+        // 409 « Conflit médicament » : ordonnance-service a trouvé une allergie dans le dossier (dossier-service)
+        const conflits = e.error?.conflits;
+        this.erreur.set(conflits?.length
+          ? 'Ordonnance refusée — ' + conflits.join(' ; ')
+          : e.status === 0 ? 'ordonnance-service ne répond pas.'
+          : (e.error?.detail ?? 'La création a été refusée par le serveur.'));
+      }
     });
   }
 
@@ -1006,4 +1134,13 @@ interface MedicamentCatalogue {
   nomCommercial: string;
   dci: string;
   categorie: string;
+}
+
+/** Consultation proposée dans le formulaire d'ordonnance (dossier-service) */
+interface ConsultationChoix {
+  id: number;
+  medecinId: string;
+  date: string;
+  motif: string;
+  rendezVousId?: number | null;
 }

@@ -116,7 +116,7 @@ class ConsultationAjouteeReliabilityTest {
         // Simuler une erreur technique transitoire lors de la 1ère tentative
         doThrow(new RuntimeException("Erreur transitoire simulée"))
                 .doCallRealMethod()
-                .when(rendezvousService).traiterConsultationAjoutee("patient-1", "medecin-sami");
+                .when(rendezvousService).traiterConsultationAjoutee(501L, "patient-1", "medecin-sami");
 
         assertThatThrownBy(() -> consultationAjouteeListener.onConsultationAjoutee(event, "msg-501"))
                 .isInstanceOf(RuntimeException.class)
@@ -131,6 +131,39 @@ class ConsultationAjouteeReliabilityTest {
 
         assertThat(evenementConsommeRepository.existsById("CONSULTATION_AJOUTEE:501")).isTrue();
         assertThat(rendezVousRepository.findById(rdv.getId()).orElseThrow().getStatut()).isEqualTo(StatutRdv.TERMINE);
+    }
+
+    @Test
+    void verificationRendezVousConfirme_trouveLeRdv_puis404ApresConsultation() {
+        LocalDate demain = LocalDate.now().plusDays(1);
+        CreneauResponse cr = rendezvousService.creerCreneau(new CreneauRequest(
+                "medecin-sami", TypeProfessionnel.MEDECIN,
+                LocalDateTime.of(demain, LocalTime.of(11, 0)),
+                LocalDateTime.of(demain, LocalTime.of(11, 30))));
+        RendezVousResponse rdv = rendezvousService.prendreRendezVous(
+                new RendezVousRequest("patient-2", cr.getId(), "Consultation", null, null));
+
+        // Appel synchrone de dossier-service : le rendez-vous confirmé est retrouvé
+        assertThat(rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-sami").getId())
+                .isEqualTo(rdv.getId());
+
+        // Aucun rendez-vous avec un autre médecin -> 404
+        assertThatThrownBy(() -> rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-autre"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Aucun rendez-vous confirmé");
+
+        // Une fois la consultation faite, le rendez-vous passe TERMINE : il ne peut plus servir
+        rendezvousService.traiterConsultationAjoutee(777L, "patient-2", "medecin-sami");
+        assertThatThrownBy(() -> rendezvousService.getDernierRendezVousConfirme("patient-2", "medecin-sami"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        // ordonnance-service retrouve le rendez-vous à partir de la consultation 777
+        RendezVousResponse associe = rendezvousService.getRendezVousParConsultation(777L);
+        assertThat(associe.getId()).isEqualTo(rdv.getId());
+        assertThat(associe.getStatut()).isEqualTo(StatutRdv.TERMINE);
+        assertThatThrownBy(() -> rendezvousService.getRendezVousParConsultation(778L))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Aucun rendez-vous associé");
     }
 
     @Test

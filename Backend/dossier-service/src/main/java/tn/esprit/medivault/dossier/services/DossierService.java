@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.medivault.dossier.clients.RendezvousClient;
 import tn.esprit.medivault.dossier.clients.UserClient;
 import tn.esprit.medivault.dossier.dto.*;
 import tn.esprit.medivault.dossier.entities.*;
@@ -39,6 +40,7 @@ public class DossierService {
     private final DossierMapper dossierMapper;
     private final DossierEventPublisher eventPublisher;
     private final UserClient userClient;
+    private final RendezvousClient rendezvousClient;
 
     static final String ROLE_MEDECIN = "MEDECIN";
 
@@ -128,8 +130,13 @@ public class DossierService {
                     "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
         }
 
+        // Appel synchrone (OpenFeign) vers rendezvous-service : la consultation doit correspondre
+        // à un rendez-vous CONFIRME entre ce patient et ce médecin (sinon 403, service en panne : 503).
+        RendezVousResponse rendezVous = rendezvousClient.rendezVousConfirme(dossier.getPatientId(), req.medecinId());
+
         Consultation consultation = Consultation.builder()
                 .medecinId(req.medecinId())
+                .rendezVousId(rendezVous.id())
                 .date(LocalDateTime.now())
                 .motif(req.motif())
                 .diagnostic(req.diagnostic())
@@ -215,6 +222,41 @@ public class DossierService {
 
         dossier.getConsultations().removeIf(c -> c.getId() != null && c.getId().equals(consultationId));
         dossierRepository.save(dossier);
+    }
+
+    /**
+     * Le médecin renseigne groupe sanguin, allergies et antécédents. Mêmes règles que pour les consultations :
+     * médecin existant et actif (OpenFeign -> user-service) et accès ACTIF au dossier (donné par un rendez-vous confirmé).
+     * Allergies nettoyées : sans vide ni doublon (casse ignorée).
+     */
+    @Transactional
+    public DossierResponse modifierInformationsMedicales(Long dossierId, InformationsMedicalesRequest req) {
+        verifierMedecin(req.medecinId());
+        Dossier dossier = dossierRepository.findById(dossierId)
+                .orElseThrow(() -> new DossierNotFoundException("Aucun dossier trouvé avec l'id : " + dossierId));
+        if (!accesDossierRepository.existsByDossierIdAndProfessionnelIdAndStatut(
+                dossierId, req.medecinId(), StatutAcces.ACTIF)) {
+            throw new AccesRefuseException(
+                    "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
+        }
+        if (req.groupeSanguin() != null) dossier.setGroupeSanguin(req.groupeSanguin());
+        if (req.allergies() != null) {
+            java.util.Map<String, String> uniques = new java.util.LinkedHashMap<>();
+            req.allergies().stream()
+                    .filter(a -> a != null && !a.isBlank())
+                    .map(String::trim)
+                    .forEach(a -> uniques.putIfAbsent(a.toLowerCase(java.util.Locale.ROOT), a));
+            dossier.getAllergies().clear();
+            dossier.getAllergies().addAll(uniques.values());
+        }
+        if (req.antecedents() != null) {
+            dossier.setAntecedents(req.antecedents().isBlank() ? null : req.antecedents().trim());
+        }
+        Dossier saved = dossierRepository.save(dossier);
+        List<ConsultationResponse> consultations = consultationRepository
+                .findByDossierIdOrderByDateDesc(saved.getId()).stream()
+                .map(dossierMapper::toConsultationResponse).toList();
+        return dossierMapper.toDossierResponse(saved, consultations);
     }
 
     /**

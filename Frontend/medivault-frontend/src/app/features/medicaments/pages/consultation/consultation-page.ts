@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone, computed, inject, signal, viewChild } from '@angular/core';
 import { Icon } from '../../../../shared/icon';
-import { Hero } from '../../components/hero';
 import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
 import { AdnScene } from '../../components/adn-scene';
+import { FamillesScene } from '../../components/familles-scene';
 import { CATEGORIES, Categorie, Disponibilite, MedicamentSensible, categorieInfo } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
 
@@ -19,7 +19,7 @@ const VARIANTE: Record<Categorie, number> = { STUPEFIANT: 0, PSYCHOTROPE: 1, ABO
 @Component({
   selector: 'mv-consultation',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Hero, CategorieBadge, PillIcon, AdnScene],
+  imports: [Icon, CategorieBadge, PillIcon, AdnScene, FamillesScene],
   templateUrl: './consultation-page.html'
 })
 export class ConsultationPage {
@@ -66,6 +66,16 @@ export class ConsultationPage {
   }
 
   protected variante(m: MedicamentSensible) { return VARIANTE[m.categorie]; }
+  /** Photo de la gélule de la famille (même image que l'ouverture du catalogue) */
+  protected imageFamille(m: MedicamentSensible) {
+    return { STUPEFIANT: 'images/familles/stupefiants.png', PSYCHOTROPE: 'images/familles/psychotropes.png', ABORTIF: 'images/familles/abortifs.png' }[m.categorie];
+  }
+  private catalogue = viewChild<ElementRef<HTMLElement>>('catalogue');
+  /** Clic sur une famille dans l'ouverture : on filtre et on descend jusqu'à la liste */
+  protected choisirFamille(c: Categorie) {
+    this.filtreCat.set(c);
+    this.catalogue()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   protected libelleEtat(e: Disponibilite['etat']) {
     return { DISPONIBLE: 'Disponible', BIENTOT_EPUISE: 'Bientôt épuisé', INDISPONIBLE: 'Indisponible' }[e];
   }

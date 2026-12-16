@@ -3,15 +3,14 @@
 }
 @if (!choisi()) {
   <!-- ================= Liste des médicaments sensibles ================= -->
-  <mv-hero eyebrow="medicament-service · consultation" titre="Médicaments sensibles"
-           phrase="Consultez les médicaments sous contrôle : ce qu'ils contiennent, ce qu'ils font et où les trouver." icone="shield-check">
-    <label class="relative block w-full max-w-sm">
-      <mv-icon name="search" [size]="17" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
-      <input class="field bg-white py-3 pl-11 shadow-[0_18px_40px_-24px_rgba(41,87,204,.5)]" placeholder="Nom ou DCI…" [value]="recherche()" (input)="recherche.set($any($event.target).value)" />
-    </label>
-  </mv-hero>
+  <!-- ouverture : les trois familles (photos de gélules), pilotée par le défilement ; un clic sur une famille filtre la liste -->
+  <mv-familles-scene (famille)="choisirFamille($event)" />
 
-  <section class="enter mt-5 flex flex-wrap items-center gap-2 [animation-delay:150ms]">
+  <section #catalogue class="enter mt-6 flex scroll-mt-28 flex-wrap items-center gap-2 [animation-delay:150ms]">
+    <label class="relative mr-1 block w-full sm:w-72">
+      <mv-icon name="search" [size]="16" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
+      <input class="field bg-white py-2.5 pl-11 text-sm shadow-[0_18px_40px_-24px_rgba(41,87,204,.5)]" placeholder="Nom ou DCI…" [value]="recherche()" (input)="recherche.set($any($event.target).value)" />
+    </label>
     <button (click)="filtreCat.set(null)" class="rounded-full px-4 py-2 text-xs font-bold transition {{ !filtreCat() ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow-lg' : 'bg-white text-ink-500 hover:text-ink-900' }}">Toutes</button>
     @for (c of categories; track c.cle) {
       <button (click)="filtreCat.set(filtreCat() === c.cle ? null : c.cle)" class="flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition {{ filtreCat() === c.cle ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow-lg' : 'bg-white text-ink-500 hover:text-ink-900' }}">
@@ -27,7 +26,7 @@
         <div class="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-aqua-200/50 blur-2xl transition-transform duration-700 group-hover:scale-150"></div>
         <div class="relative flex items-start justify-between gap-3">
           <mv-categorie [categorie]="m.categorie" />
-          <span class="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-[0_12px_24px_-14px_rgba(30,64,140,.7)] ring-1 ring-aqua-100 transition-transform duration-500 ease-out-expo group-hover:-rotate-12 group-hover:scale-110"><mv-pill-icon forme="GELULE" [variante]="variante(m)" [size]="46" /></span>
+          <span class="relative h-14 w-14 overflow-hidden rounded-2xl bg-white shadow-[0_12px_24px_-14px_rgba(30,64,140,.7)] ring-1 ring-aqua-100 transition-transform duration-500 ease-out-expo group-hover:-rotate-12 group-hover:scale-110"><img [src]="imageFamille(m)" alt="" class="absolute left-1/2 top-1/2 h-[175%] w-[175%] max-w-none -translate-x-1/2 -translate-y-1/2 mix-blend-multiply" /></span>
         </div>
         <h3 class="relative mt-4 font-display text-3xl leading-tight text-ink-900">{{ m.nomCommercial }}</h3>
         <p class="relative text-sm text-ink-500">{{ m.dci }}</p>

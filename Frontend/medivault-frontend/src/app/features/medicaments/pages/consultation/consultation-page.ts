@@ -4,6 +4,7 @@ import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
 import { FamillesScene } from '../../components/familles-scene';
 import { SidePanel } from '../../components/side-panel';
+import { Point, PointPharmacie, ProximiteService } from '../../services/proximite.service';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CATEGORIES, Categorie, Disponibilite, MedicamentSensible, categorieInfo } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
@@ -69,15 +70,69 @@ export class ConsultationPage {
   });
   protected dispoFiltree = computed(() => {
     const q = normaliser(this.rechercheLieu()), g = this.gouvernorat();
-    return this.dispo().filter(d => (!g || d.gouvernorat === g)
+    const liste = this.dispo().filter(d => (!g || d.gouvernorat === g)
       && (!q || normaliser(`${d.nom} ${d.ville} ${d.adresse ?? ''} ${d.gouvernorat}`).includes(q)));
+    if (this.etatProche() !== 'pret') return liste;
+    const km = this.distances();
+    return [...liste].sort((a, b) => (km.get(a.pharmacieId)?.km ?? Infinity) - (km.get(b.pharmacieId)?.km ?? Infinity));
   });
+
+  // ---------- « Les plus proches » : votre position (GPS ou gouvernorat choisi) et la distance de chaque pharmacie ----------
+  private proximite = inject(ProximiteService);
+  protected readonly listeGouvernorats = this.proximite.gouvernorats;
+  protected etatProche = signal<'inactif' | 'position' | 'calcul' | 'pret' | 'refuse'>('inactif');
+  protected depart = signal<{ point: Point; libelle: string } | null>(null);
+  protected distances = signal(new Map<number, { km: number; precision: PointPharmacie['precision'] }>());
+  protected avancement = signal(0);
+  private tour = 0;                                       // annule un calcul en cours si on change de médicament
+
+  protected async lesPlusProches() {
+    if (this.etatProche() === 'pret' || this.etatProche() === 'refuse') { this.annulerProche(); return; }
+    this.etatProche.set('position');
+    try {
+      const p = await this.proximite.maPosition();
+      await this.calculer({ point: p, libelle: p.precisionM > 1500 ? 'votre position (approximative)' : 'votre position' });
+    } catch {
+      this.etatProche.set('refuse');                       // on propose alors de choisir son gouvernorat
+    }
+  }
+  protected async depuisGouvernorat(nom: string) {
+    const c = this.proximite.centre(nom);
+    if (c) await this.calculer({ point: c, libelle: 'le centre de ' + nom });
+  }
+  protected annulerProche() { this.tour++; this.etatProche.set('inactif'); this.depart.set(null); this.distances.set(new Map()); }
+
+  private async calculer(depart: { point: Point; libelle: string }) {
+    const tour = ++this.tour;
+    this.depart.set(depart);
+    this.etatProche.set('calcul');
+    this.avancement.set(0);
+    const km = new Map<number, { km: number; precision: PointPharmacie['precision'] }>();
+    let n = 0;
+    for (const d of this.dispo()) {
+      const c = await this.proximite.coordonnees(d.adresse, d.ville);
+      if (tour !== this.tour) return;                       // un autre calcul a commencé entre-temps
+      if (c) km.set(d.pharmacieId, { km: this.proximite.distanceKm(depart.point, c), precision: c.precision });
+      this.avancement.set(++n);
+      this.distances.set(new Map(km));
+    }
+    this.etatProche.set('pret');
+  }
+  protected kmTexte(id: number) {
+    const v = this.distances().get(id);
+    if (!v) return '';
+    const precis = v.precision === 'adresse';
+    if (v.km < 1) return precis ? `${Math.max(50, Math.round(v.km * 1000 / 10) * 10)} m` : '≈ moins de 1 km';
+    return (precis ? '' : '≈ ') + `${v.km < 10 ? v.km.toFixed(1).replace('.', ',') : Math.round(v.km)} km`;
+  }
+  protected kmPrecis(id: number) { return this.distances().get(id)?.precision === 'adresse'; }
   /** Carte (Google Maps, sans clé) centrée sur l'adresse de la pharmacie */
   protected carte = computed<SafeResourceUrl | null>(() => {
     const d = this.pharmacieVue();
     return d ? this.sanitizer.bypassSecurityTrustResourceUrl(`https://www.google.com/maps?q=${encodeURIComponent(this.lieu(d))}&output=embed`) : null;
   });
-  protected lieu(d: Disponibilite) { return [d.nom, d.adresse, d.ville, 'Tunisie'].filter(Boolean).join(', '); }
+  /** Lieu cherché sur la carte : l'adresse enregistrée et la ville (sans le nom, pour ne pas tomber sur une autre pharmacie) */
+  protected lieu(d: Disponibilite) { return (d.adresse ? [d.adresse, d.ville] : [d.nom, d.ville]).concat('Tunisie').filter(Boolean).join(', '); }
   protected itineraire(d: Disponibilite) { return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(this.lieu(d))}`; }
   protected telephoneLien(t: string) { return 'tel:' + t.replace(/[^\d+]/g, ''); }
   protected horaires(d: Disponibilite) {
@@ -90,7 +145,7 @@ export class ConsultationPage {
   protected ouvrir(m: MedicamentSensible) {
     this.choisi.set(m);
     this.dispo.set([]);
-    this.rechercheLieu.set(''); this.gouvernorat.set(null); this.pharmacieVue.set(null);
+    this.rechercheLieu.set(''); this.gouvernorat.set(null); this.pharmacieVue.set(null); this.annulerProche();
     this.s.disponibilites(m.id).subscribe(d => this.dispo.set(d));
     window.scrollTo({ top: 0 });
   }

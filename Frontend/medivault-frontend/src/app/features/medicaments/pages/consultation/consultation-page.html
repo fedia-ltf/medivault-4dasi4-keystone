@@ -84,11 +84,40 @@
         <h4 class="text-lg font-bold text-ink-900">Où le trouver</h4>
         <p class="text-xs text-ink-400">Pharmacies qui ont encore ce médicament ce mois-ci · touchez une pharmacie pour voir son adresse</p>
       </div>
-      <label class="relative block w-full sm:w-72">
-        <mv-icon name="search" [size]="16" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
-        <input class="field bg-white py-2.5 pl-11 text-sm" placeholder="Pharmacie, ville, gouvernorat…" [value]="rechercheLieu()" (input)="rechercheLieu.set($any($event.target).value)" />
-      </label>
+      <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <label class="relative block w-full sm:w-64">
+          <mv-icon name="search" [size]="16" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
+          <input class="field bg-white py-2.5 pl-11 text-sm" placeholder="Pharmacie, ville, gouvernorat…" [value]="rechercheLieu()" (input)="rechercheLieu.set($any($event.target).value)" />
+        </label>
+        @if (dispo().length) {
+          <button (click)="lesPlusProches()" [disabled]="etatProche() === 'position' || etatProche() === 'calcul'"
+                  class="flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition disabled:opacity-70 {{ etatProche() === 'pret' ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow-lg' : 'bg-white text-ink-600 ring-1 ring-ink-100 hover:text-ink-900' }}">
+            <mv-icon name="navigation" [size]="14" />
+            @switch (etatProche()) {
+              @case ('position') { Localisation… }
+              @case ('calcul') { Calcul des distances {{ avancement() }}/{{ dispo().length }} }
+              @case ('pret') { Les plus proches · annuler }
+              @case ('refuse') { Annuler }
+              @default { Les plus proches }
+            }
+          </button>
+        }
+      </div>
     </div>
+
+    @if (etatProche() === 'refuse') {
+      <div class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900 ring-1 ring-sky-100">
+        <mv-icon name="info" [size]="16" />
+        <span>Localisation refusée ou indisponible. Choisissez votre gouvernorat pour trier par distance :</span>
+        <select class="field w-auto bg-white py-2 text-sm" (change)="depuisGouvernorat($any($event.target).value)">
+          <option value="" disabled selected>Mon gouvernorat…</option>
+          @for (g of listeGouvernorats; track g) { <option [value]="g">{{ g }}</option> }
+        </select>
+      </div>
+    }
+    @if (etatProche() === 'pret' && depart(); as dep) {
+      <p class="mt-3 flex items-center gap-2 text-xs text-ink-500"><mv-icon name="navigation" [size]="13" class="text-aqua-600" /> Triées de la plus proche à la plus lointaine, depuis {{ dep.libelle }} (distance à vol d'oiseau).</p>
+    }
 
     @if (gouvernorats().length > 1) {
       <div class="mt-4 flex flex-wrap gap-2">
@@ -113,6 +142,9 @@
             </span>
             <span class="flex flex-col items-end gap-2">
               <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
+              @if (kmTexte(d.pharmacieId)) {
+                <span class="text-xs font-bold text-[#12306b]" [title]="kmPrecis(d.pharmacieId) ? 'Distance jusqu\'à l\'adresse de la pharmacie' : 'Adresse introuvable : distance jusqu\'au centre de sa ville'">{{ kmTexte(d.pharmacieId) }}</span>
+              }
               <mv-icon name="chevron-right" [size]="16" class="text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-aqua-600" />
             </span>
           </button>
@@ -130,6 +162,7 @@
       <div class="flex items-center gap-2">
         <span class="chip {{ tonEtat(d.etat) }}">{{ libelleEtat(d.etat) }}</span>
         <span class="text-xs text-ink-400">pour {{ m.nomCommercial }}, ce mois-ci</span>
+        @if (kmTexte(d.pharmacieId)) { <span class="ml-auto text-sm font-bold text-[#12306b]">{{ kmTexte(d.pharmacieId) }}</span> }
       </div>
 
       <ul class="mt-5 space-y-4 text-sm">

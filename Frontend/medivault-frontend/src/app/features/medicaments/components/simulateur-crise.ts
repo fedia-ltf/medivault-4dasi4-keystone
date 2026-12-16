@@ -29,7 +29,16 @@ interface Ligne {
 }
 interface Detail { resume: Resume; remarques: string[]; lignes: Ligne[]; }
 interface Medicament { id: number; nomCommercial: string; categorie: Categorie; retire?: boolean; }
-interface Compte { id: string; nom: string; prenom: string; nomEtablissement?: string; }
+interface Compte { id: string; nom: string; prenom: string; nomEtablissement?: string; ville?: string; }
+
+/** Couleur de chaque famille (même code que le reste du service) */
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+const FAMILLES: { cle: Categorie; nom: string; couleur: string }[] = [
+  { cle: 'STUPEFIANT', nom: 'Stupéfiants', couleur: '#2957cc' },
+  { cle: 'PSYCHOTROPE', nom: 'Psychotropes', couleur: '#12a594' },
+  { cle: 'ABORTIF', nom: 'Abortifs', couleur: '#38a8e8' }
+];
 
 const SCENARIOS: { type: TypeScenario; titre: string; aide: string; icone: string }[] = [
   { type: 'HAUSSE_DEMANDE', titre: 'Hausse de la demande', aide: 'Épidémie, pénurie ailleurs…', icone: 'activity' },
@@ -165,7 +174,7 @@ const SCENARIOS: { type: TypeScenario; titre: string; aide: string; icone: strin
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">1 · Le scénario</p>
             <div class="mt-2 grid grid-cols-3 gap-2">
               @for (s of scenarios; track s.type) {
-                <button type="button" (click)="type.set(s.type)"
+                <button type="button" (click)="choisirType(s.type)"
                         [class]="'rounded-2xl border p-3 text-left transition ' + (type() === s.type ? 'border-aqua-400 bg-aqua-50 ring-2 ring-aqua-200' : 'border-ink-100 hover:border-aqua-200')">
                   <mv-icon [name]="s.icone" [size]="18" class="text-aqua-600" />
                   <p class="mt-1.5 text-xs font-bold leading-tight text-ink-900">{{ s.titre }}</p>
@@ -176,28 +185,111 @@ const SCENARIOS: { type: TypeScenario; titre: string; aide: string; icone: strin
 
             <p class="mt-5 text-xs font-semibold uppercase tracking-wide text-ink-500">2 · Les paramètres</p>
             @if (type() === 'FERMETURE_PHARMACIE') {
-              <label class="mt-2 block text-sm font-medium text-ink-700">Pharmacie qui ferme
-                <select [ngModel]="pharmacieId()" (ngModelChange)="pharmacieId.set($event)" class="mt-1 w-full rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm">
-                  <option value="">Choisir…</option>
-                  @for (p of pharmacies(); track p.id) { <option [value]="p.id">{{ p.nom }}</option> }
-                </select>
-              </label>
+              <!-- pharmacie qui ferme : liste avec recherche -->
+              <div class="mt-2 rounded-2xl border border-ink-100 bg-white p-3">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-sm font-semibold text-ink-800">Pharmacie qui ferme</p>
+                  <span class="text-[11px] text-ink-400">{{ pharmaciesFiltrees().length }} / {{ pharmacies().length }}</span>
+                </div>
+                <label class="relative mt-2 block">
+                  <mv-icon name="search" [size]="14" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+                  <input [ngModel]="cherchePharmacie()" (ngModelChange)="cherchePharmacie.set($event)" placeholder="Nom ou ville…"
+                         class="w-full rounded-xl border border-ink-100 bg-ink-50/50 py-2 pl-9 pr-3 text-sm outline-none focus:border-aqua-300 focus:bg-white" />
+                </label>
+                <ul class="mt-2 max-h-52 space-y-1 overflow-y-auto pr-1">
+                  @for (p of pharmaciesFiltrees(); track p.id) {
+                    <li>
+                      <button type="button" (click)="pharmacieId.set(p.id)"
+                              [class]="'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition ' + (pharmacieId() === p.id ? 'bg-[#eef3ff] ring-1 ring-[#2957cc]/40' : 'hover:bg-ink-50')">
+                        <span [class]="'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (pharmacieId() === p.id ? 'bg-[#2957cc] text-white' : 'bg-aqua-50 text-aqua-700')">{{ initiales(p.nom) }}</span>
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate text-sm font-semibold text-ink-900">{{ p.nom }}</span>
+                          @if (p.ville) { <span class="flex items-center gap-1 text-[11px] text-ink-400"><mv-icon name="map-pin" [size]="11" /> {{ p.ville }}</span> }
+                        </span>
+                        <span [class]="'grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition ' + (pharmacieId() === p.id ? 'border-[#2957cc] bg-[#2957cc] text-white' : 'border-ink-200')">
+                          @if (pharmacieId() === p.id) { <mv-icon name="check" [size]="11" [stroke]="3" /> }
+                        </span>
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="py-4 text-center text-xs text-ink-400">Aucune pharmacie ne correspond.</li>
+                  }
+                </ul>
+              </div>
             } @else {
-              <label class="mt-2 block text-sm font-medium text-ink-700">
-                {{ type() === 'HAUSSE_DEMANDE' ? 'La demande augmente de' : 'Le stock baisse de' }} <strong class="text-aqua-700">{{ pourcentage() }} %</strong>
-                <input type="range" [min]="1" [max]="type() === 'HAUSSE_DEMANDE' ? 200 : 90" [ngModel]="pourcentage()" (ngModelChange)="pourcentage.set(+$event)"
-                       class="mt-2 w-full accent-[#2957cc]" />
-              </label>
+              <!-- intensité : grand chiffre, piste colorée, raccourcis -->
+              <div class="mt-2 rounded-2xl border border-ink-100 bg-white p-4">
+                <div class="flex items-end justify-between gap-3">
+                  <div>
+                    <p class="text-xs font-semibold text-ink-500">{{ type() === 'HAUSSE_DEMANDE' ? 'La demande augmente de' : 'Le stock baisse de' }}</p>
+                    <p class="mt-1 flex items-baseline gap-1 font-display leading-none text-[#12306b]">
+                      <span class="text-5xl">{{ type() === 'HAUSSE_DEMANDE' ? '+' : '−' }}{{ pourcentage() }}</span><span class="text-2xl">%</span>
+                    </p>
+                  </div>
+                  <span [class]="'rounded-full px-2.5 py-1 text-[11px] font-bold ' + intensite().ton">{{ intensite().libelle }}</span>
+                </div>
+                <div class="relative mt-4 h-6">
+                  <div class="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-ink-100"></div>
+                  <div class="absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[linear-gradient(90deg,#12a594,#2957cc_60%,#12306b)]" [style.width.%]="remplissage()"></div>
+                  <div class="pointer-events-none absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#2957cc] shadow-[0_4px_14px_-2px_rgba(41,87,204,.7)]" [style.left.%]="remplissage()"></div>
+                  <input type="range" [min]="1" [max]="maxPourcentage()" [ngModel]="pourcentage()" (ngModelChange)="pourcentage.set(+$event)"
+                         aria-label="Pourcentage" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+                </div>
+                <div class="mt-1 flex justify-between text-[10px] font-medium text-ink-300"><span>1 %</span><span>{{ maxPourcentage() / 2 }} %</span><span>{{ maxPourcentage() }} %</span></div>
+                <div class="mt-3 flex flex-wrap gap-1.5">
+                  @for (v of raccourcis(); track v) {
+                    <button type="button" (click)="pourcentage.set(v)"
+                            [class]="'rounded-full px-3 py-1 text-xs font-bold transition ' + (pourcentage() === v ? 'bg-[#12306b] text-white' : 'bg-ink-50 text-ink-600 hover:bg-ink-100')">
+                      {{ type() === 'HAUSSE_DEMANDE' ? '+' : '−' }}{{ v }} %
+                    </button>
+                  }
+                </div>
+              </div>
             }
-            <label class="mt-3 block text-sm font-medium text-ink-700">Médicaments concernés
-              <select [ngModel]="perimetre()" (ngModelChange)="perimetre.set($event)" class="mt-1 w-full rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm">
-                <option value="">Tous les médicaments sensibles</option>
-                <option value="cat:STUPEFIANT">Catégorie : stupéfiants</option>
-                <option value="cat:PSYCHOTROPE">Catégorie : psychotropes</option>
-                <option value="cat:ABORTIF">Catégorie : abortifs</option>
-                @for (m of medicaments(); track m.id) { <option [value]="'med:' + m.id">{{ m.nomCommercial }}</option> }
-              </select>
-            </label>
+
+            <!-- médicaments concernés : tous, une famille, ou un médicament -->
+            <div class="mt-3 rounded-2xl border border-ink-100 bg-white p-3">
+              <p class="text-sm font-semibold text-ink-800">Médicaments concernés</p>
+              <div class="mt-2 grid grid-cols-2 gap-1.5">
+                <button type="button" (click)="perimetre.set('')"
+                        [class]="'flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition ' + (perimetre() === '' ? 'bg-[#12306b] text-white' : 'bg-ink-50 text-ink-600 hover:bg-ink-100')">
+                  <mv-icon name="layers" [size]="14" /> Tous
+                </button>
+                @for (f of familles; track f.cle) {
+                  <button type="button" (click)="perimetre.set('cat:' + f.cle)"
+                          [class]="'flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition ' + (perimetre() === 'cat:' + f.cle ? 'text-white' : 'bg-ink-50 text-ink-600 hover:bg-ink-100')"
+                          [style.background]="perimetre() === 'cat:' + f.cle ? f.couleur : null">
+                    <span class="h-2.5 w-2.5 rounded-full ring-2 ring-white/70" [style.background]="f.couleur"></span> {{ f.nom }}
+                  </button>
+                }
+              </div>
+              <button type="button" (click)="choixMedicament.set(!choixMedicament())"
+                      [class]="'mt-1.5 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition ' + (perimetre().startsWith('med:') ? 'bg-[#eef3ff] text-[#12306b] ring-1 ring-[#2957cc]/40' : 'bg-ink-50 text-ink-600 hover:bg-ink-100')">
+                <span class="flex items-center gap-2"><mv-icon name="pill" [size]="14" /> {{ medicamentChoisi()?.nomCommercial ?? 'Un seul médicament…' }}</span>
+                <mv-icon [name]="choixMedicament() ? 'chevron-up' : 'chevron-down'" [size]="14" />
+              </button>
+              @if (choixMedicament()) {
+                <label class="relative mt-2 block">
+                  <mv-icon name="search" [size]="14" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+                  <input [ngModel]="chercheMedicament()" (ngModelChange)="chercheMedicament.set($event)" placeholder="Nom du médicament…"
+                         class="w-full rounded-xl border border-ink-100 bg-ink-50/50 py-2 pl-9 pr-3 text-sm outline-none focus:border-aqua-300 focus:bg-white" />
+                </label>
+                <ul class="mt-1.5 max-h-44 space-y-0.5 overflow-y-auto pr-1">
+                  @for (m of medicamentsFiltres(); track m.id) {
+                    <li>
+                      <button type="button" (click)="perimetre.set('med:' + m.id); choixMedicament.set(false)"
+                              [class]="'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition ' + (perimetre() === 'med:' + m.id ? 'bg-[#eef3ff] font-semibold text-[#12306b]' : 'text-ink-700 hover:bg-ink-50')">
+                        <span class="h-2 w-2 shrink-0 rounded-full" [style.background]="couleur(m.categorie)"></span>
+                        <span class="flex-1 truncate">{{ m.nomCommercial }}</span>
+                        @if (perimetre() === 'med:' + m.id) { <mv-icon name="check" [size]="13" /> }
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="py-3 text-center text-xs text-ink-400">Aucun médicament ne correspond.</li>
+                  }
+                </ul>
+              }
+            </div>
 
             <button type="button" (click)="simuler()" [disabled]="occupe() || !formulaireValide()"
                     class="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[linear-gradient(135deg,#5b8df5,#2957cc)] px-4 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-12px_rgba(41,87,204,.9)] disabled:opacity-50">
@@ -244,17 +336,49 @@ export class SimulateurCrise implements OnInit {
   protected enAttente = signal(0);
 
   protected type = signal<TypeScenario>('HAUSSE_DEMANDE');
+  protected choisirType(t: TypeScenario) { this.type.set(t); if (this.pourcentage() > this.maxPourcentage()) this.pourcentage.set(this.maxPourcentage()); }
   protected pourcentage = signal(30);
   protected perimetre = signal('');
   protected pharmacieId = signal('');
 
   protected medicaments = signal<Medicament[]>([]);
-  protected pharmacies = signal<{ id: string; nom: string }[]>([]);
+  protected pharmacies = signal<{ id: string; nom: string; ville?: string }[]>([]);
   protected historique = signal<Resume[]>([]);
   protected detail = signal<Detail | null>(null);
   private charge = false;
 
   protected formulaireValide = computed(() => this.type() !== 'FERMETURE_PHARMACIE' || !!this.pharmacieId());
+
+  // ---------- présentation des paramètres ----------
+  protected readonly familles = FAMILLES;
+  protected cherchePharmacie = signal('');
+  protected chercheMedicament = signal('');
+  protected choixMedicament = signal(false);
+  protected maxPourcentage = computed(() => (this.type() === 'HAUSSE_DEMANDE' ? 200 : 90));
+  protected remplissage = computed(() => ((Math.min(this.pourcentage(), this.maxPourcentage()) - 1) / (this.maxPourcentage() - 1)) * 100);
+  protected raccourcis = computed(() => (this.type() === 'HAUSSE_DEMANDE' ? [10, 25, 50, 100, 150] : [10, 25, 50, 75]));
+  protected intensite = computed(() => {
+    const r = this.pourcentage() / this.maxPourcentage();
+    return r < .2 ? { libelle: 'Légère', ton: 'bg-emerald-50 text-emerald-700' }
+      : r < .5 ? { libelle: 'Marquée', ton: 'bg-sky-50 text-sky-700' }
+      : { libelle: 'Critique', ton: 'bg-rose-50 text-rose-700' };
+  });
+  protected pharmaciesFiltrees = computed(() => {
+    const q = sansAccents(this.cherchePharmacie());
+    return this.pharmacies().filter(p => !q || sansAccents(`${p.nom} ${p.ville ?? ''}`).includes(q));
+  });
+  protected medicamentsFiltres = computed(() => {
+    const q = sansAccents(this.chercheMedicament());
+    return this.medicaments().filter(m => !q || sansAccents(m.nomCommercial).includes(q));
+  });
+  protected medicamentChoisi = computed(() => {
+    const p = this.perimetre();
+    return p.startsWith('med:') ? this.medicaments().find(m => m.id === +p.slice(4)) ?? null : null;
+  });
+  protected couleur(c: Categorie) { return FAMILLES.find(f => f.cle === c)?.couleur ?? '#94a3b8'; }
+  protected initiales(nom: string) {
+    return nom.replace(/^pharmacie\s+(de\s+la\s+|du\s+|des\s+|de\s+)?/i, '').split(/\s+/).slice(0, 2).map(m => m[0]).join('').toUpperCase();
+  }
 
   ngOnInit() {
     this.rafraichirCompteur();
@@ -277,7 +401,7 @@ export class SimulateurCrise implements OnInit {
     }).subscribe(({ m, p }) => {
       this.charge = true;
       this.medicaments.set(m.filter(x => !x.retire));
-      this.pharmacies.set(p.map(c => ({ id: c.id, nom: c.nomEtablissement || `${c.prenom ?? ''} ${c.nom ?? ''}`.trim() || c.id })));
+      this.pharmacies.set(p.map(c => ({ id: c.id, nom: c.nomEtablissement || `${c.prenom ?? ''} ${c.nom ?? ''}`.trim() || c.id, ville: c.ville })));
     });
   }
 

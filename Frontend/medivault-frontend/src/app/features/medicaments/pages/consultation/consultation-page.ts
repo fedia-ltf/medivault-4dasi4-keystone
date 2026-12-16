@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { Icon } from '../../../../shared/icon';
 import { CategorieBadge } from '../../components/categorie-badge';
 import { PillIcon } from '../../components/pill-icon';
@@ -60,5 +60,10 @@ export class ConsultationPage {
     this.s.disponibilites(m.id).subscribe(d => this.dispo.set(d));
     window.scrollTo({ top: 0 });
   }
-  protected fermer() { this.choisi.set(null); window.scrollTo({ top: 0 }); }
+  private injector = inject(Injector);
+  /** Retour depuis une fiche : on reprend directement sur la liste, sans rejouer l'ouverture animée */
+  protected fermer() {
+    this.choisi.set(null);
+    afterNextRender(() => this.catalogue()?.nativeElement.scrollIntoView({ block: 'start' }), { injector: this.injector });
+  }
 }

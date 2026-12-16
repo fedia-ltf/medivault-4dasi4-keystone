@@ -29,7 +29,7 @@ const G = [
 ];
 const GM = [{ fin: [.3, .38], taille: .25 }, { fin: [.72, .35], taille: .27 }, { fin: [.52, .53], taille: .24 }];   // téléphone
 // cadre moyen (le contenu de l'application, à côté du menu) : planche resserrée au centre, étiquettes plus étroites
-const GN = [{ fin: [.44, .5], place: [.025, .24] }, { fin: [.64, .45], place: [.775, .17] }, { fin: [.55, .77], place: [.025, .6] }];
+const GN = [{ fin: [.44, .5], place: [.025, .2] }, { fin: [.64, .45], place: [.775, .17] }, { fin: [.55, .77], place: [.025, .6] }];
 const ARRIVEE = [[.06, .30], [.14, .38], [.22, .46]];
 const VISITE = [[.48, .62], [.62, .76], [.76, .90]];
 
@@ -227,6 +227,7 @@ export class FamillesScene implements AfterViewInit {
     ti.style.transform = `translateY(${mix(H * .5 - ti.offsetHeight / 2, H * .045, t)}px) scale(${mix(1, mobile ? .6 : .44, t)})`;
 
     let dessins = '';
+    let basGauche = 0;                                                // bas de la dernière étiquette posée à gauche
     const fini = plage(p, .9, .96);
     const moyen = !mobile && W < 1250;
     G.forEach((g1, i) => {
@@ -253,8 +254,13 @@ export class FamillesScene implements AfterViewInit {
       const gauche = !mobile && g0.gauche;
       e.classList.toggle('gauche', gauche);
       const lx = mobile ? W * .07 : g0.place[0] * W;
-      const ly = mobile ? H * .64 : g0.place[1] * H;
-      e.style.width = ew + 'px'; e.style.left = lx + 'px'; e.style.top = ly + 'px';
+      e.style.width = ew + 'px';
+      // à gauche, deux étiquettes l'une sous l'autre : la seconde descend si la première est plus haute que prévu
+      // (puces sur deux lignes...), sans sortir du cadre
+      let ly = mobile ? H * .64 : g0.place[1] * H;
+      if (!mobile && gauche && basGauche) ly = Math.min(Math.max(ly, basGauche + 26), H - e.offsetHeight - 14);
+      e.style.left = lx + 'px'; e.style.top = ly + 'px';
+      if (!mobile && gauche) basGauche = ly + e.offsetHeight;
       e.style.visibility = k > 0 ? 'visible' : 'hidden';
 
       // trait : courbe douce du bord de la gélule jusqu'au nom, couleur de la famille -> marine

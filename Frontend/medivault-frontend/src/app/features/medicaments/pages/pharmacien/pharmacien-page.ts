@@ -84,6 +84,11 @@ export class PharmacienPage {
     this.voirToutes.set(true);
     afterNextRender(() => this.toutes()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), { injector: this.injector });
   }
+  /** flèche ← : on revient aux blocs (déclarer, dernières ventes, quotas, ventes de la semaine…) */
+  protected fermerToutes() {
+    this.voirToutes.set(false);
+    afterNextRender(() => window.scrollTo({ top: 0, behavior: 'smooth' }), { injector: this.injector });
+  }
   protected fMois = signal('');                 // « AAAA-MM », « AAAA-MM-JJ » ou rien (toutes)
   protected fMed = signal(0);                   // 0 = tous les médicaments
   protected fCode = signal('');                 // recherche dans le code d'ordonnance

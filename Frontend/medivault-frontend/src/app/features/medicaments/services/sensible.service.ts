@@ -45,7 +45,9 @@ export class SensibleService {
   readonly moisCourant = moisCourant;
   /** La pharmacie connectée (viendra du jeton Keycloak) */
   readonly pharmacieId = signal(1);
-  readonly pharmacies = PHARMACIES;
+  /** change quand la liste des pharmacies (user-service) arrive : les calculs qui la lisent se refont alors */
+  private readonly versionPharmacies = signal(0);
+  get pharmacies(): Pharmacie[] { this.versionPharmacies(); return PHARMACIES; }
 
   readonly medicaments = signal<MedicamentSensible[]>([]);
   readonly attributions = signal<Attribution[]>([]);
@@ -84,7 +86,7 @@ export class SensibleService {
   readonly pharmaciesSuspendues = computed(() => new Set(this.attributionsDuMois().filter(a => a.statut === 'SUSPENDUE').map(a => a.pharmacieId)).size);
 
   medicament(id: number) { return this.medicaments().find(m => m.id === id); }
-  pharmacie(id: number) { return this.pharmacies.find(p => p.id === id); }
+  pharmacie(id: number) { return this.pharmacies.find(p => p.id === id); }   // passe par le getter : suivi par les computed
   /** Le code de l'ordonnance vient de la vente (renvoyé par le back) */
   codeOrdonnance(id: number) { return this.ventes().find(v => v.ordonnanceId === id)?.ordonnanceCode ?? `ORD-${id}`; }
   statutPharmacie(id: number) {
@@ -136,6 +138,7 @@ export class SensibleService {
       adresse: c.adresse, telephone: c.telephone, jours: c.joursTravail, heureDebut: c.heureDebut, heureFin: c.heureFin
     })));
     comptes.forEach((c, i) => (ID_BACK[i + 1] = c.id));
+    this.versionPharmacies.update(v => v + 1);
     // un pharmacien connecté (vrai compte Keycloak) voit SA pharmacie : l'identifiant du compte est celui de la pharmacie
     const moi = this.auth.utilisateur();
     if (moi?.role === 'PHARMACIEN' && moi.id) {

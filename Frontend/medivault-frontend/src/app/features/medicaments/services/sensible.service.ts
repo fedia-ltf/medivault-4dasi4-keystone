@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Observable, catchError, forkJoin, map, of, shareReplay, tap, timeout } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, retry, shareReplay, tap, timeout } from 'rxjs';
 import { AuthService } from '../../../core/auth.service';
 import {
   Attribution, Bilan, Disponibilite, LotRequest, MedicamentSensible, NouveauMedicament, Pharmacie,
@@ -91,6 +91,9 @@ export class SensibleService {
     return this.attributionsDuMois().some(a => a.pharmacieId === id && a.statut === 'SUSPENDUE') ? 'SUSPENDUE' : 'ACTIVE';
   }
 
+  /** Bouton « Réessayer » du message d'erreur : on relance le chargement */
+  reessayer() { this.pret$ = undefined; this.enLigne.set(null); this.charger().subscribe(); }
+
   /** Charge les données une seule fois depuis le back */
   charger(): Observable<void> {
     return (this.pret$ ??= forkJoin({
@@ -100,7 +103,9 @@ export class SensibleService {
       // les vraies pharmacies viennent du user-service ; s'il ne répond pas, la liste reste vide (les pages affichent l'identifiant)
       p: this.http.get<ComptePharmacie[]>('/api/professionnels?type=PHARMACIEN').pipe(catchError(() => of([] as ComptePharmacie[])))
     }).pipe(
-      timeout(3000),
+      // 10 s : le premier appel peut attendre le renouvellement du jeton de connexion ; puis un second essai automatique
+      timeout(10000),
+      retry({ count: 1, delay: 1000 }),
       tap(({ m, a, v, p }) => {
         this.appliquerPharmacies(p);
         this.medicaments.set(m);
@@ -112,6 +117,7 @@ export class SensibleService {
       map(() => void 0),
       catchError(() => {
         this.enLigne.set(false);
+        this.pret$ = undefined;           // l'échec n'est pas gardé : la prochaine page (ou « Réessayer ») recharge
         return of(void 0);
       }),
       shareReplay(1)

@@ -3,7 +3,7 @@
 }
 <!-- ================= Bannière ================= -->
 <mv-hero eyebrow="medicament-service · espace pharmacien" titre="Ma pharmacie"
-         phrase="Déclarez vos ventes de médicaments sensibles et suivez vos quotas du mois." icone="cross" [chips]="false">
+         phrase="Déclarez vos ventes de médicaments sensibles et suivez vos quotas du mois." icone="cross" [chips]="false" [pharmacie]="s.pharmacieId()">
   <span class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ring-1 {{ statut() === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200' }}">
     <span class="relative flex h-2.5 w-2.5"><span class="absolute inline-flex h-full w-full animate-ping-soft rounded-full {{ statut() === 'ACTIVE' ? 'bg-emerald-400' : 'bg-rose-400' }}"></span><span class="relative inline-flex h-2.5 w-2.5 rounded-full {{ statut() === 'ACTIVE' ? 'bg-emerald-500' : 'bg-rose-500' }}"></span></span>
     {{ pharmacie()?.nom }} · {{ statut() }}

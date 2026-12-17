@@ -96,6 +96,14 @@ export class SensibleService {
   /** Bouton « Réessayer » du message d'erreur : on relance le chargement */
   reessayer() { this.pret$ = undefined; this.enLigne.set(null); this.charger().subscribe(); }
 
+  /** Toujours hors ligne : la page se recharge seule toutes les 15 s (au plus 8 fois, soit 2 minutes) */
+  private essaisAuto = 0;
+  private reessaiAutomatique() {
+    if (this.essaisAuto >= 8) return;
+    this.essaisAuto++;
+    setTimeout(() => { if (this.enLigne() === false) this.reessayer(); }, 15000);
+  }
+
   /** Charge les données une seule fois depuis le back */
   charger(): Observable<void> {
     return (this.pret$ ??= forkJoin({
@@ -107,19 +115,22 @@ export class SensibleService {
     }).pipe(
       // 10 s : le premier appel peut attendre le renouvellement du jeton de connexion ; puis un second essai automatique
       timeout(10000),
-      retry({ count: 1, delay: 1000 }),
+      // service en train de redémarrer : la Gateway répond 503 quelques secondes, on réessaie 3 fois
+      retry({ count: 3, delay: 2500 }),
       tap(({ m, a, v, p }) => {
         this.appliquerPharmacies(p);
         this.medicaments.set(m);
         this.attributions.set(a.map(x => this.deApi(x)));
         this.ventes.set(v.map(x => this.deApi(x)));
         this.enLigne.set(true);
+        this.essaisAuto = 0;
         this.rafraichirSurveillance();
       }),
       map(() => void 0),
       catchError(() => {
         this.enLigne.set(false);
         this.pret$ = undefined;           // l'échec n'est pas gardé : la prochaine page (ou « Réessayer ») recharge
+        this.reessaiAutomatique();
         return of(void 0);
       }),
       shareReplay(1)

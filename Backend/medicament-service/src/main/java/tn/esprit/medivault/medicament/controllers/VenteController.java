@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.controllers;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.medivault.medicament.dto.VenteDtos.Reponse;
 import tn.esprit.medivault.medicament.dto.VenteDtos.Requete;
+import tn.esprit.medivault.medicament.exceptions.AccesRefuseException;
 import tn.esprit.medivault.medicament.services.ResultatVente;
 import tn.esprit.medivault.medicament.services.VenteService;
 
@@ -31,7 +33,19 @@ public class VenteController {
     @PostMapping
     @Operation(summary = "Déclarer une vente : 201 enregistrée · 403 pharmacie inactive, suspendue ou sans quota · "
             + "409 ordonnance non valable (RG1) ou quota épuisé (RG2), avec avertissement (RG3) · 404 médicament inconnu · 503 service externe en panne")
-    public ResponseEntity<?> declarer(@Valid @RequestBody Requete requete) {
+    public ResponseEntity<?> declarer(@Valid @RequestBody Requete requete,
+                                      @Parameter(hidden = true) @RequestHeader(value = "X-User-Role", required = false) String role,
+                                      @Parameter(hidden = true) @RequestHeader(value = "X-User-Id", required = false) String utilisateur) {
+        // Appel venu de la Gateway (rôle présent) : seul un pharmacien, et seulement pour SA pharmacie.
+        // Rôle absent : appel interne d'un autre microservice (ex. soin-domicile-service par Feign), accepté.
+        if (role != null) {
+            if (!"PHARMACIEN".equalsIgnoreCase(role.trim())) {
+                throw new AccesRefuseException("Seul un pharmacien peut déclarer une vente.");
+            }
+            if (utilisateur == null || !utilisateur.trim().equals(requete.pharmacieId().trim())) {
+                throw new AccesRefuseException("Vous ne pouvez déclarer une vente que pour votre propre pharmacie.");
+            }
+        }
         ResultatVente resultat = service.declarer(requete);
         if (resultat.estAccepte()) {
             URI adresse = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(resultat.vente().id()).toUri();

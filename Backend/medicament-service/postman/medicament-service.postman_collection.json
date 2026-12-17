@@ -107,6 +107,53 @@
               }
             }
           ]
+        },
+        {
+          "name": "Connexion pharmacien : Pharmacie Centrale (jeton pour les ventes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"pharmacie.centrale@medivault.tn\",\n  \"motDePasse\": \"{{motDePasse}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenPharmacien', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -487,6 +534,58 @@
           ]
         },
         {
+          "name": "Quota créé par un pharmacien (403 : réservé à l'admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/attributions",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "attributions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacieId\": \"pharmacie-centrale\",\n  \"medicamentId\": \"{{medicamentId}}\",\n  \"mois\": \"{{mois}}\",\n  \"quantiteAttribuee\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Quota en double (409)",
           "request": {
             "method": "POST",
@@ -825,6 +924,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -867,6 +976,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -910,6 +1029,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -926,7 +1055,7 @@
           ]
         },
         {
-          "name": "Pharmacie inconnue ou inactive (403)",
+          "name": "Pharmacie inconnue ou autre que la sienne (403)",
           "request": {
             "method": "POST",
             "header": [
@@ -953,6 +1082,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -995,6 +1134,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -1037,6 +1186,16 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenPharmacien}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -1138,6 +1297,58 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vente avec le jeton admin (403 : réservé au pharmacien)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/ventes",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ventes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pharmacieId\": \"pharmacie-centrale\",\n  \"ordonnanceCode\": \"{{ordonnanceCode}}\",\n  \"medicamentId\": \"{{medicamentId}}\",\n  \"quantite\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
                 ]
               }
             }
@@ -1253,6 +1464,10 @@
     },
     {
       "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenPharmacien",
       "value": ""
     },
     {

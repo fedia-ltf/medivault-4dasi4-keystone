@@ -51,6 +51,19 @@ mvn test                     # 69 tests
 
 Erreurs au format *Problem Details* (`title`, `status`, `detail`). Un refus de vente ajoute `avertissements` et `suspendue`.
 
+## Qui a le droit de faire quoi (rôles lus dans les en-têtes de la Gateway)
+
+La Gateway vérifie le jeton Keycloak, puis transmet `X-User-Role` et `X-User-Id` (elle efface ceux envoyés par le client).
+
+| Action | Qui | Sinon |
+|---|---|---|
+| Lire (catalogue, quotas, ventes, disponibilités…) | tout utilisateur connecté | 401 sans jeton |
+| Ajouter / modifier / supprimer un médicament ou un quota | **ADMIN** seulement | 403 |
+| Déclarer une vente | **PHARMACIEN**, et seulement pour **sa** pharmacie (`X-User-Id` = `pharmacieId`) | 403 |
+
+Un appel **interne** d'un autre microservice (sans en-tête de rôle, ex. soin-domicile-service qui déclare la vente d'une injection par Feign) est accepté.
+Code : `config/ControleRoles.java` (médicaments et quotas) et `VenteController` (ventes) ; tests : `ControleRolesApiTests`.
+
 ## Règles métier
 
 `POST /ventes` contrôle, dans l'ordre :

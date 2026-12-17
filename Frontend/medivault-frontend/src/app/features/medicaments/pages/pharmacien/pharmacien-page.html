@@ -75,7 +75,15 @@
 
     <!-- ================= Dernières ventes ================= -->
     <section class="card enter p-6 [animation-delay:360ms]">
-      <h3 class="text-lg font-bold text-ink-900">Dernières ventes</h3>
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-lg font-bold text-ink-900">Dernières ventes</h3>
+        @if (toutesMesVentes().length) {
+          <button type="button" (click)="ouvrirToutes()" class="group flex items-center gap-1.5 text-sm font-semibold text-aqua-600 hover:text-aqua-700">
+            Toutes mes ventes <span class="rounded-full bg-aqua-50 px-2 py-0.5 font-mono text-xs">{{ toutesMesVentes().length }}</span>
+            <mv-icon name="arrow-right" [size]="15" class="transition-transform group-hover:translate-x-1" />
+          </button>
+        }
+      </div>
       <ul class="mt-3 divide-y divide-ink-100 text-sm">
         @for (v of dernieres(); track v.id) {
           <li class="enter grid grid-cols-[3.5rem_1fr_auto_auto] items-center gap-3 py-3">
@@ -146,16 +154,20 @@
   </section>
 </div>
 
-<!-- ================= Toutes mes ventes : filtres, pagination, export PDF ================= -->
-<section class="card enter mt-4 overflow-hidden [animation-delay:540ms]">
+<!-- ================= Toutes mes ventes : filtres, pagination, export PDF (ouverte depuis « Dernières ventes ») ================= -->
+@if (voirToutes()) {
+<section #toutes class="card enter mt-4 scroll-mt-24 overflow-hidden">
   <div class="flex flex-wrap items-center justify-between gap-3 p-6 pb-4">
     <div>
       <h3 class="text-lg font-bold text-ink-900">Toutes mes ventes</h3>
       <p class="text-xs text-ink-400">{{ ventesFiltrees().length }} vente{{ ventesFiltrees().length > 1 ? 's' : '' }} · {{ boitesFiltrees() }} boîte{{ boitesFiltrees() > 1 ? 's' : '' }}{{ filtresActifs() ? ' (filtrées)' : '' }}</p>
     </div>
-    <button type="button" (click)="exporterPdf()" [disabled]="!ventesFiltrees().length" class="btn btn-primary px-5 py-2.5 text-sm disabled:opacity-50">
-      <mv-icon name="download" [size]="16" /> Exporter en PDF
-    </button>
+    <div class="flex items-center gap-2">
+      <button type="button" (click)="exporterPdf()" [disabled]="!ventesFiltrees().length" class="btn btn-primary px-5 py-2.5 text-sm disabled:opacity-50">
+        <mv-icon name="download" [size]="16" /> Exporter en PDF
+      </button>
+      <button type="button" (click)="voirToutes.set(false)" aria-label="Fermer" class="grid h-10 w-10 place-items-center rounded-xl text-ink-400 transition hover:bg-ink-50 hover:text-ink-700"><mv-icon name="x" [size]="18" /></button>
+    </div>
   </div>
   <div class="grid gap-3 px-6 pb-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
     <label class="block text-xs font-semibold text-ink-500">Mois ou jour
@@ -196,3 +208,4 @@
   </div>
   <mv-pagination [page]="pVentes.page()" [pages]="pVentes.pages()" [total]="pVentes.total()" [taille]="pVentes.taille" (pageChange)="pVentes.page.set($event)" />
 </section>
+}

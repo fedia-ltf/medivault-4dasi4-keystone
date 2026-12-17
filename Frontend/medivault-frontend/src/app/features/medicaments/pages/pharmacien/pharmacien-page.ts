@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { Icon } from '../../../../shared/icon';
@@ -76,6 +76,14 @@ export class PharmacienPage {
   protected maxJour = computed(() => Math.max(1, ...this.jours().map(j => j.v)));
 
   // ---------- Toutes mes ventes : filtres, pagination, export PDF ----------
+  /** La liste complète n'apparaît que lorsqu'on la demande (bouton dans « Dernières ventes ») */
+  protected voirToutes = signal(false);
+  private toutes = viewChild<ElementRef<HTMLElement>>('toutes');
+  private injector = inject(Injector);
+  protected ouvrirToutes() {
+    this.voirToutes.set(true);
+    afterNextRender(() => this.toutes()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), { injector: this.injector });
+  }
   protected fMois = signal('');                 // « AAAA-MM », « AAAA-MM-JJ » ou rien (toutes)
   protected fMed = signal(0);                   // 0 = tous les médicaments
   protected fCode = signal('');                 // recherche dans le code d'ordonnance

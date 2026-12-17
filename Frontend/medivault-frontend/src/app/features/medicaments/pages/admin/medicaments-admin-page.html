@@ -69,7 +69,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (l of catalogue(); track l.m.id) {
+          @for (l of pCatalogue.items(); track l.m.id) {
             <tr (click)="detailMed.set(l.m)" class="cursor-pointer border-t border-ink-100/80 transition-colors hover:bg-aqua-50/50">
               <td class="py-4 pl-6">
                 <p class="text-[15px] font-bold" [class.text-ink-900]="!l.m.retire" [class.text-ink-400]="l.m.retire" [class.line-through]="l.m.retire">{{ l.m.nomCommercial }}</p>
@@ -99,6 +99,7 @@
         </tbody>
       </table>
     </div>
+    <mv-pagination [page]="pCatalogue.page()" [pages]="pCatalogue.pages()" [total]="pCatalogue.total()" [taille]="pCatalogue.taille" (pageChange)="pCatalogue.page.set($event)" />
   </section>
 }
 
@@ -131,7 +132,7 @@
     </section>
   }
   <section class="enter mt-4 grid gap-3 lg:grid-cols-2">
-    @for (l of quotasParPharmacie(); track l.p.id; let i = $index) {
+    @for (l of pQuotas.items(); track l.p.id; let i = $index) {
       <button (click)="fiche.set(l.p.id)" class="card card-hover enter grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 p-5 text-left" [style.animation-delay.ms]="i * 45">
         <div class="min-w-0">
           <p class="truncate font-bold text-ink-900">{{ l.p.nom }}</p>
@@ -143,6 +144,7 @@
       </button>
     }
   </section>
+  @if (pQuotas.pages() > 1) { <div class="card mt-3 overflow-hidden"><mv-pagination [page]="pQuotas.page()" [pages]="pQuotas.pages()" [total]="pQuotas.total()" [taille]="pQuotas.taille" (pageChange)="pQuotas.page.set($event)" /></div> }
 }
 
 <!-- ================= c) Ventes ================= -->
@@ -192,7 +194,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (v of ventesFiltrees(); track v.id) {
+          @for (v of pVentes.items(); track v.id) {
             @let med = s.medicament(v.medicamentId);
             <tr (click)="detailVente.set(v)" class="cursor-pointer border-t border-ink-100/70 transition-colors odd:bg-white even:bg-aqua-50/30 hover:bg-aqua-50">
               <td class="py-3.5 pl-6"><span class="inline-flex items-center gap-2 rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700"><mv-icon name="calendar" [size]="13" />{{ nbJours(v.date) | date: 'd MMM y' : '' : 'fr' }}</span></td>
@@ -207,6 +209,7 @@
         </tbody>
       </table>
     </div>
+    <mv-pagination [page]="pVentes.page()" [pages]="pVentes.pages()" [total]="pVentes.total()" [taille]="pVentes.taille" (pageChange)="pVentes.page.set($event)" />
   </section>
 
   <!-- ventes refusées : chaque refus laisse une trace (back : GET /tentatives-refusees) -->
@@ -215,7 +218,7 @@
       <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#fb7185,#e11d48)] text-white shadow-[0_10px_20px_-10px_rgba(225,29,72,.8)]"><mv-icon name="octagon" [size]="18" /></span>
       <div class="min-w-0">
         <h4 class="font-bold text-ink-900">Ventes refusées</h4>
-        <p class="text-xs text-ink-400">Chaque refus laisse une trace : qui, quoi, quand, pourquoi (les 10 plus récentes)</p>
+        <p class="text-xs text-ink-400">Chaque refus laisse une trace : qui, quoi, quand, pourquoi (les plus récentes d'abord)</p>
       </div>
     </div>
     <div class="overflow-x-auto">
@@ -227,7 +230,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (t of refusRecents(); track t.id) {
+          @for (t of pRefus.items(); track t.id) {
             <tr class="border-t border-ink-100/70 odd:bg-white even:bg-rose-50/20">
               <td class="whitespace-nowrap py-3 pl-6 text-xs font-semibold text-ink-600">{{ t.date | date: 'd MMM, HH:mm' : '' : 'fr' }}</td>
               <td class="py-3 font-semibold text-ink-800">{{ s.pharmacie(t.pharmacieId)?.nom ?? 'Pharmacie ' + t.pharmacieId }}</td>
@@ -241,6 +244,7 @@
         </tbody>
       </table>
     </div>
+    <mv-pagination [page]="pRefus.page()" [pages]="pRefus.pages()" [total]="pRefus.total()" [taille]="pRefus.taille" (pageChange)="pRefus.page.set($event)" />
   </section>
 }
 

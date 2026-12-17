@@ -175,7 +175,7 @@
         <li class="flex gap-3">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-aqua-50 text-aqua-600"><mv-icon name="phone" [size]="16" /></span>
           <span><span class="block text-[11px] font-bold uppercase tracking-[0.2em] text-ink-400">Téléphone</span>
-            @if (d.telephone) { <a [href]="telephoneLien(d.telephone)" class="mt-0.5 block font-semibold text-aqua-700 hover:underline">{{ d.telephone }}</a> }
+            @if (d.telephone) { <span class="mt-0.5 block font-semibold text-ink-900">{{ d.telephone }}</span> }
             @else { <span class="mt-0.5 block text-ink-500">Non renseigné</span> }</span>
         </li>
         <li class="flex gap-3">
@@ -196,7 +196,9 @@
 
       <div pied class="flex gap-3">
         <a [href]="itineraire(d)" target="_blank" rel="noopener" class="btn flex-1 bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] py-3 text-sm text-white"><mv-icon name="navigation" [size]="16" /> Itinéraire</a>
-        @if (d.telephone) { <a [href]="telephoneLien(d.telephone)" class="btn btn-soft flex-1 py-3 text-sm"><mv-icon name="phone" [size]="16" /> Appeler</a> }
+        <button type="button" (click)="copierAdresse(d)" class="btn btn-soft flex-1 py-3 text-sm">
+          <mv-icon [name]="adresseCopiee() ? 'check' : 'clipboard'" [size]="16" /> {{ adresseCopiee() ? 'Adresse copiée' : 'Copier l’adresse' }}
+        </button>
       </div>
     </mv-side-panel>
   }

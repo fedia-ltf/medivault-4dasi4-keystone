@@ -159,7 +159,16 @@ export class ConsultationPage {
   /** Lieu cherché sur la carte : l'adresse enregistrée et la ville (sans le nom, pour ne pas tomber sur une autre pharmacie) */
   protected lieu(d: Disponibilite) { return (d.adresse ? [d.adresse, d.ville] : [d.nom, d.ville]).concat('Tunisie').filter(Boolean).join(', '); }
   protected itineraire(d: Disponibilite) { return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(this.lieu(d))}`; }
-  protected telephoneLien(t: string) { return 'tel:' + t.replace(/[^\d+]/g, ''); }
+  /** Sur ordinateur, on ne peut pas appeler : on copie l'adresse (à coller dans un message, un GPS…) */
+  protected adresseCopiee = signal(false);
+  protected async copierAdresse(d: Disponibilite) {
+    const texte = [d.nom, d.adresse, d.ville, d.telephone ? 'Tél. ' + d.telephone : ''].filter(Boolean).join(', ');
+    try { await navigator.clipboard.writeText(texte); } catch {
+      const z = document.createElement('textarea'); z.value = texte; document.body.appendChild(z); z.select(); document.execCommand('copy'); z.remove();
+    }
+    this.adresseCopiee.set(true);
+    setTimeout(() => this.adresseCopiee.set(false), 2000);
+  }
   protected horaires(d: Disponibilite) {
     if (!d.heureDebut || !d.heureFin) return '';
     const J: Record<string, string> = { MONDAY: 'Lun', TUESDAY: 'Mar', WEDNESDAY: 'Mer', THURSDAY: 'Jeu', FRIDAY: 'Ven', SATURDAY: 'Sam', SUNDAY: 'Dim' };

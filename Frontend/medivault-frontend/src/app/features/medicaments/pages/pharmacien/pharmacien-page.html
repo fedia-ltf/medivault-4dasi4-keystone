@@ -145,3 +145,54 @@
     </ul>
   </section>
 </div>
+
+<!-- ================= Toutes mes ventes : filtres, pagination, export PDF ================= -->
+<section class="card enter mt-4 overflow-hidden [animation-delay:540ms]">
+  <div class="flex flex-wrap items-center justify-between gap-3 p-6 pb-4">
+    <div>
+      <h3 class="text-lg font-bold text-ink-900">Toutes mes ventes</h3>
+      <p class="text-xs text-ink-400">{{ ventesFiltrees().length }} vente{{ ventesFiltrees().length > 1 ? 's' : '' }} · {{ boitesFiltrees() }} boîte{{ boitesFiltrees() > 1 ? 's' : '' }}{{ filtresActifs() ? ' (filtrées)' : '' }}</p>
+    </div>
+    <button type="button" (click)="exporterPdf()" [disabled]="!ventesFiltrees().length" class="btn btn-primary px-5 py-2.5 text-sm disabled:opacity-50">
+      <mv-icon name="download" [size]="16" /> Exporter en PDF
+    </button>
+  </div>
+  <div class="grid gap-3 px-6 pb-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
+    <label class="block text-xs font-semibold text-ink-500">Mois ou jour
+      <mv-choix-mois class="mt-1 block" etiquette="Toutes les dates" [effacable]="true" [avecJour]="true" [max]="aujourdhui" [valeur]="fMois()" (valeurChange)="fMois.set($event)" />
+    </label>
+    <label class="block text-xs font-semibold text-ink-500">Médicament
+      <mv-liste-deroulante class="mt-1 block" etiquette="Médicament" [options]="optionsFiltreMed()" [valeur]="fMed()" (valeurChange)="fMed.set($any($event))" />
+    </label>
+    <label class="block text-xs font-semibold text-ink-500">Ordonnance
+      <span class="relative mt-1 block"><mv-icon name="search" [size]="15" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-300" />
+        <input class="field py-2.5 pl-10 text-sm" placeholder="ORD-2026-…" [value]="fCode()" (input)="fCode.set($any($event.target).value)" /></span>
+    </label>
+    @if (filtresActifs()) {
+      <button type="button" (click)="effacerFiltres()" class="btn btn-soft px-4 py-2.5 text-sm"><mv-icon name="x" [size]="15" /> Effacer</button>
+    }
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[40rem] text-sm">
+      <thead>
+        <tr class="bg-[linear-gradient(90deg,#eaf1ff,#e6f6f1)] text-left text-[11px] uppercase tracking-wider text-aqua-700">
+          <th class="py-3 pl-6 font-bold">Date</th><th class="py-3 font-bold">Médicament</th><th class="py-3 font-bold">Quantité</th><th class="py-3 pr-6 font-bold">Ordonnance</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (v of pVentes.items(); track v.id) {
+          @let med = s.medicament(v.medicamentId);
+          <tr class="border-t border-ink-100/70 odd:bg-white even:bg-aqua-50/30">
+            <td class="py-3 pl-6"><span class="inline-flex items-center gap-2 rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700"><mv-icon name="calendar" [size]="13" />{{ date(v.date) | date: 'd MMM y' : '' : 'fr' }}</span></td>
+            <td class="py-3"><span class="flex flex-col items-start gap-1"><span class="font-semibold text-ink-800">{{ med?.nomCommercial }}</span>@if (med) { <mv-categorie [categorie]="med.categorie" /> }</span></td>
+            <td class="py-3"><span class="inline-grid min-w-[2.5rem] place-items-center rounded-full bg-[linear-gradient(135deg,#e0ecff,#d4f3ee)] px-3 py-1 font-mono text-sm font-bold text-aqua-700 ring-1 ring-aqua-200/70">× {{ v.quantite }}</span></td>
+            <td class="py-3 pr-6"><span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"><mv-icon name="check" [size]="13" [stroke]="2.5" /> {{ codeDe(v.ordonnanceId) }}</span></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4" class="py-12 text-center text-ink-400">{{ toutesMesVentes().length ? 'Aucune vente pour ces filtres.' : 'Aucune vente déclarée pour l’instant.' }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <mv-pagination [page]="pVentes.page()" [pages]="pVentes.pages()" [total]="pVentes.total()" [taille]="pVentes.taille" (pageChange)="pVentes.page.set($event)" />
+</section>

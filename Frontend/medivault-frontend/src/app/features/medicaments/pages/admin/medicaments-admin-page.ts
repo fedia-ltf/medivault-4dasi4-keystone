@@ -8,6 +8,7 @@ import { Icon } from '../../../../shared/icon';
 import { CountUp } from '../../../../shared/count-up';
 import { Hero } from '../../components/hero';
 import { SidePanel } from '../../components/side-panel';
+import { Pagination, paginer } from '../../components/pagination';
 import { QuotaBar } from '../../components/quota-bar';
 import { CategorieBadge } from '../../components/categorie-badge';
 import {
@@ -35,7 +36,7 @@ import { REGEX, format } from '../../../../shared/validation';
 @Component({
   selector: 'mv-medicaments-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge, Regle, ListeDeroulante, ChoixMois],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, SidePanel, QuotaBar, CategorieBadge, Regle, ListeDeroulante, ChoixMois, Pagination],
   templateUrl: './medicaments-admin-page.html'
 })
 export class MedicamentsAdminPage {
@@ -134,7 +135,7 @@ export class MedicamentsAdminPage {
 
   // ---------- Surveillance : pharmacies à surveiller, ventes refusées, prévision ----------
   protected aSurveiller = computed(() => this.s.risques().filter(r => r.niveau !== 'FAIBLE'));
-  protected refusRecents = computed(() => this.s.refus().slice(0, 10));
+  protected refusRecents = computed(() => this.s.refus());
   protected libelleMotif(m: MotifRefus) {
     return { PHARMACIE_INACTIVE: 'Pharmacie inactive', AUCUN_QUOTA: 'Aucun quota', PHARMACIE_SUSPENDUE: 'Pharmacie suspendue',
       ORDONNANCE_NON_JUSTIFIEE: 'Ordonnance non justifiée', QUOTA_EPUISE: 'Quota épuisé', ALLERGIE_PATIENT: 'Allergie du patient',
@@ -166,6 +167,12 @@ export class MedicamentsAdminPage {
       (!this.fMois() || v.date.startsWith(this.fMois()))
     )
   );
+
+  // ---------- Pagination des tableaux ----------
+  protected pCatalogue = paginer(this.catalogue, 10);
+  protected pQuotas = paginer(this.quotasParPharmacie, 8);
+  protected pVentes = paginer(this.ventesFiltrees, 10);
+  protected pRefus = paginer(this.refusRecents, 8);
 
   protected pharmaciesDuMed = computed(() => {
     const m = this.detailMed();

@@ -11,6 +11,9 @@ import { EtapeVente, ResultatVente } from '../../models/sensible.model';
 import { SensibleService } from '../../services/sensible.service';
 import { Regle } from '../../../../shared/regle';
 import { ListeDeroulante, OptionListe } from '../../../../shared/liste-deroulante';
+import { ChoixMois } from '../../../../shared/choix-mois';
+import { Pagination, paginer } from '../../components/pagination';
+import { categorieInfo } from '../../models/sensible.model';
 import { REGEX, format } from '../../../../shared/validation';
 
 // Espace du pharmacien : il déclare ses ventes de médicaments sensibles et suit ses quotas du mois.
@@ -18,7 +21,7 @@ import { REGEX, format } from '../../../../shared/validation';
 @Component({
   selector: 'mv-pharmacien',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon, Regle, ListeDeroulante],
+  imports: [ReactiveFormsModule, DatePipe, Icon, CountUp, Hero, QuotaBar, CategorieBadge, PillIcon, Regle, ListeDeroulante, ChoixMois, Pagination],
   templateUrl: './pharmacien-page.html'
 })
 export class PharmacienPage {
@@ -39,7 +42,8 @@ export class PharmacienPage {
 
   // ---------- Mes données ----------
   protected statut = computed(() => this.s.statutPharmacie(this.s.pharmacieId()));
-  protected pharmacie = computed(() => this.s.pharmacie(this.s.pharmacieId()));
+  /** relu à chaque affichage : la liste des pharmacies (user-service) arrive après le premier calcul */
+  protected pharmacie() { return this.s.pharmacie(this.s.pharmacieId()); }
   protected mesQuotas = computed(() =>
     this.s.attributionsDuMois()
       .filter(a => a.pharmacieId === this.s.pharmacieId())
@@ -70,6 +74,72 @@ export class PharmacienPage {
     });
   });
   protected maxJour = computed(() => Math.max(1, ...this.jours().map(j => j.v)));
+
+  // ---------- Toutes mes ventes : filtres, pagination, export PDF ----------
+  protected fMois = signal('');                 // « AAAA-MM », « AAAA-MM-JJ » ou rien (toutes)
+  protected fMed = signal(0);                   // 0 = tous les médicaments
+  protected fCode = signal('');                 // recherche dans le code d'ordonnance
+  protected readonly aujourdhui = new Date().toLocaleDateString('sv-SE');
+  protected toutesMesVentes = computed(() =>
+    this.s.ventes().filter(v => v.pharmacieId === this.s.pharmacieId()).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id));
+  protected optionsFiltreMed = computed<OptionListe<number>[]>(() => {
+    const ids = [...new Set(this.toutesMesVentes().map(v => v.medicamentId))];
+    return [{ valeur: 0, libelle: 'Tous les médicaments' },
+      ...ids.map(id => ({ valeur: id, libelle: this.s.medicament(id)?.nomCommercial ?? 'Médicament ' + id }))];
+  });
+  protected ventesFiltrees = computed(() => {
+    const q = this.fCode().trim().toUpperCase();
+    return this.toutesMesVentes().filter(v =>
+      (!this.fMois() || v.date.startsWith(this.fMois())) &&
+      (!this.fMed() || v.medicamentId === this.fMed()) &&
+      (!q || this.codeDe(v.ordonnanceId).toUpperCase().includes(q)));
+  });
+  protected boitesFiltrees = computed(() => this.ventesFiltrees().reduce((t, v) => t + v.quantite, 0));
+  protected pVentes = paginer(this.ventesFiltrees, 8);
+  protected filtresActifs = computed(() => !!(this.fMois() || this.fMed() || this.fCode().trim()));
+  protected effacerFiltres() { this.fMois.set(''); this.fMed.set(0); this.fCode.set(''); }
+
+  /** Export PDF : un document propre est préparé puis la fenêtre d'impression s'ouvre (choisir « Enregistrer au format PDF ») */
+  protected exporterPdf() {
+    const ventes = this.ventesFiltrees();
+    const ph = this.pharmacie();
+    const echap = (t: unknown) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const periode = this.fMois()
+      ? new Date(this.fMois() + (this.fMois().length === 7 ? '-01' : '')).toLocaleDateString('fr-FR', this.fMois().length === 7 ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long', year: 'numeric' })
+      : 'toutes les dates';
+    const med = this.fMed() ? this.s.medicament(this.fMed())?.nomCommercial : 'tous les médicaments';
+    const lignes = ventes.map(v => {
+      const m = this.s.medicament(v.medicamentId);
+      return `<tr><td>${echap(new Date(v.date).toLocaleDateString('fr-FR'))}</td><td><b>${echap(m?.nomCommercial)}</b><br><span>${echap(m?.dci)}</span></td>
+        <td>${echap(m ? categorieInfo(m.categorie).label : '')}</td><td class="n">${v.quantite}</td><td class="mono">${echap(this.codeDe(v.ordonnanceId))}</td></tr>`;
+    }).join('');
+    const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Ventes ${echap(ph?.nom ?? '')} - ${echap(periode)}</title><style>
+      @page { size: A4; margin: 16mm 14mm; }
+      body { font-family: "Segoe UI", system-ui, sans-serif; color: #0b2545; font-size: 12px; }
+      header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #2957cc; padding-bottom: 10px; }
+      .logo { font-size: 20px; font-weight: 800; color: #12306b; } .logo i { font-style: italic; font-weight: 400; color: #2957cc; }
+      h1 { margin: 18px 0 4px; font-size: 22px; font-weight: 600; } .sous { color: #5f6b7a; margin: 0; }
+      .resume { display: flex; gap: 12px; margin: 16px 0; } .resume div { flex: 1; border: 1px solid #dbe5f5; border-radius: 10px; padding: 10px 12px; }
+      .resume small { display: block; color: #5f6b7a; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; } .resume b { font-size: 18px; }
+      table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #2957cc; background: #eef3ff; padding: 8px; }
+      td { padding: 8px; border-bottom: 1px solid #e6ecf5; vertical-align: top; } td span { color: #5f6b7a; font-size: 11px; } .n { text-align: right; font-weight: 700; } .mono { font-family: Consolas, monospace; }
+      tr { page-break-inside: avoid; } footer { margin-top: 18px; color: #8a96a8; font-size: 10px; }
+    </style></head><body>
+      <header><div class="logo">Medi<i>Vault</i></div><div>Médicaments sensibles · relevé des ventes</div></header>
+      <h1>${echap(ph?.nom ?? 'Ma pharmacie')}</h1><p class="sous">${echap(ph?.ville ?? '')} · période : ${echap(periode)} · ${echap(med)}${this.fCode().trim() ? ' · ordonnance « ' + echap(this.fCode().trim()) + ' »' : ''}</p>
+      <div class="resume"><div><small>Ventes</small><b>${ventes.length}</b></div><div><small>Boîtes délivrées</small><b>${this.boitesFiltrees()}</b></div>
+        <div><small>Édité le</small><b>${echap(new Date().toLocaleDateString('fr-FR'))}</b></div></div>
+      <table><thead><tr><th>Date</th><th>Médicament</th><th>Catégorie</th><th style="text-align:right">Quantité</th><th>Ordonnance</th></tr></thead>
+        <tbody>${lignes || '<tr><td colspan="5">Aucune vente pour ces filtres.</td></tr>'}</tbody></table>
+      <footer>Document généré par MediVault (medicament-service). Chaque vente a été vérifiée : ordonnance validée et quota disponible.</footer>
+    </body></html>`;
+    const cadre = document.createElement('iframe');
+    cadre.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(cadre);
+    const doc = cadre.contentDocument!;
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(() => { cadre.contentWindow!.focus(); cadre.contentWindow!.print(); setTimeout(() => cadre.remove(), 1000); }, 250);
+  }
 
   constructor() {
     this.s.charger().subscribe();

@@ -85,6 +85,13 @@ let compteur = 0;
         </div>
       } @else {
         <div class="vue-calendrier px-0.5">
+          <!-- choisir le mois entier (toutes ses dates) plutôt qu'un seul jour -->
+          @let moisEntier = cleMois(annee(), moisVue());
+          <button type="button" (click)="toutLeMois()"
+                  class="mb-2 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200"
+                  [class]="valeur() === moisEntier ? accent.choisi : 'bg-ink-50 text-ink-700 hover:bg-ink-100'">
+            <mv-icon name="calendar" [size]="14" /> Tout le mois de {{ moisLongs[moisVue()] }}
+          </button>
           <div class="grid grid-cols-7 pb-1" aria-hidden="true">
             @for (j of joursSemaine; track j) { <span class="text-center text-[10px] font-bold uppercase tracking-wider text-ink-300">{{ j.charAt(0) }}</span> }
           </div>
@@ -105,9 +112,7 @@ let compteur = 0;
       }
 
       <div class="mt-2 flex items-center justify-between gap-2 border-t border-ink-100 px-1.5 pt-2">
-        @if (vue() === 'jours') {
-          <button type="button" (click)="toutLeMois()" class="rounded-lg px-2 py-1.5 text-xs font-semibold text-ink-500 transition hover:bg-ink-50 hover:text-ink-900">Tout le mois</button>
-        } @else if (effacable()) {
+        @if (effacable()) {
           <button type="button" (click)="effacer()" class="rounded-lg px-2 py-1.5 text-xs font-semibold text-ink-400 transition hover:bg-ink-50 hover:text-ink-700">{{ libelleVide() }}</button>
         } @else { <span></span> }
         @if (avecJour()) {
@@ -196,6 +201,7 @@ export class ChoixMois implements ControlValueAccessor {
 
   protected get accent() { return ACCENTS[this.couleur()]; }
   protected moisDe(i: number) { return cleMois(this.annee(), i); }
+  protected readonly cleMois = cleMois;
 
   /** un mois est bloqué s'il est avant le mois de [min] ou après le mois de [max] */
   protected moisInterdit(k: string) {

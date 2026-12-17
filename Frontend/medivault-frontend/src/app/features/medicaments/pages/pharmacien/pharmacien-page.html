@@ -102,12 +102,14 @@
   </div>
 
   <!-- ================= Mes quotas du mois ================= -->
-  <section class="enter xl:col-span-5 [animation-delay:340ms]">
-    <div class="mb-3 flex items-baseline justify-between"><h3 class="text-lg font-bold text-ink-900">Mes quotas du mois</h3><span class="text-xs text-ink-400">{{ mesQuotas().length }} médicament{{ mesQuotas().length > 1 ? 's' : '' }}</span></div>
+  <!-- sur grand écran : la colonne s'arrête au bas de « Dernières ventes », la liste défile dans un cadre invisible -->
+  <section class="enter relative xl:col-span-5 [animation-delay:340ms]">
+   <div class="xl:absolute xl:inset-0 xl:flex xl:flex-col">
+    <div class="mb-3 flex shrink-0 items-baseline justify-between"><h3 class="text-lg font-bold text-ink-900">Mes quotas du mois</h3><span class="text-xs text-ink-400">{{ mesQuotas().length }} médicament{{ mesQuotas().length > 1 ? 's' : '' }}</span></div>
     @if (proches().length) {
-      <p class="mb-3 flex items-center gap-2 rounded-2xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800"><mv-icon name="alert" [size]="16" /> {{ proches().length }} quota{{ proches().length > 1 ? 's' : '' }} au-dessus de 90 % : attention aux ventes restantes.</p>
+      <p class="mb-3 flex shrink-0 items-center gap-2 rounded-2xl bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800"><mv-icon name="alert" [size]="16" /> {{ proches().length }} quota{{ proches().length > 1 ? 's' : '' }} au-dessus de 90 % : attention aux ventes restantes.</p>
     }
-    <div class="space-y-3">
+    <div class="space-y-3 xl:-mx-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain xl:px-2 xl:pb-8 xl:pt-1 xl:[mask-image:linear-gradient(to_bottom,black_calc(100%-48px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       @for (q of mesQuotas(); track q.a.id; let i = $index) {
         <article class="card card-hover enter p-4" [style.animation-delay.ms]="380 + i * 70">
           <div class="flex items-start justify-between gap-3">
@@ -122,6 +124,7 @@
         <div class="card grid place-items-center gap-2 p-10 text-center text-sm text-ink-400"><mv-pill-icon forme="GELULE" [variante]="1" [size]="56" /> Aucun quota ne vous a été attribué ce mois-ci.</div>
       }
     </div>
+   </div>
   </section>
 </div>
 

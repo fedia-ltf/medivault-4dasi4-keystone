@@ -51,9 +51,16 @@ mvn test                     # 69 tests
 
 Erreurs au format *Problem Details* (`title`, `status`, `detail`). Un refus de vente ajoute `avertissements` et `suspendue`.
 
-## Qui a le droit de faire quoi (rôles lus dans les en-têtes de la Gateway)
+## Qui a le droit de faire quoi (jeton Keycloak vérifié ici aussi)
 
-La Gateway vérifie le jeton Keycloak, puis transmet `X-User-Role` et `X-User-Id` (elle efface ceux envoyés par le client).
+Keycloak est vérifié deux fois :
+1. **Gateway** : elle vérifie le jeton, puis transmet `X-User-Role` et `X-User-Id` (elle efface ceux envoyés par le client).
+2. **Ce service** (`config/SecurityConfig.java`, Spring Security « resource server ») : il vérifie lui-même la signature
+   du jeton avec les clés publiques du realm `medivault`. Sans jeton valide : **401**, même en appelant directement le port 8084.
+   Le **rôle est lu dans le jeton** (`realm_access.roles`) : un faux en-tête `X-User-Role: ADMIN` ne sert à rien.
+   - Ouvert sans jeton : `/actuator/health`, Swagger (`/v3/api-docs`, `/swagger-ui.html`), console H2.
+   - `POST /api/ventes` sans jeton reste accepté : soin-domicile-service déclare la vente d'une injection par Feign, de service à service.
+   - Activé dans Docker (`MEDIVAULT_SECURITY_ENABLED=true`) ; désactivé par défaut pour les tests et un lancement sans Keycloak.
 
 | Action | Qui | Sinon |
 |---|---|---|

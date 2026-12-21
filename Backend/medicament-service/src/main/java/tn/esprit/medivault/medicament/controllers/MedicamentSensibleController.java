@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.controllers;
 
+import tn.esprit.medivault.medicament.config.Identite;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,6 +61,7 @@ public class MedicamentSensibleController {
             + "événement medicament.retire -> soin-domicile annule les injections prévues (200, 400, 403, 404, 409 déjà retiré)")
     public Reponse retirer(@PathVariable Long id, @Valid @RequestBody Retrait retrait,
                            @Parameter(hidden = true) @RequestHeader(value = "X-User-Role", required = false) String role) {
+        role = Identite.role(role);
         if (role == null || !"ADMIN".equalsIgnoreCase(role.trim())) {
             throw new AccesRefuseException("Le retrait du marché est réservé à l'administrateur.");
         }

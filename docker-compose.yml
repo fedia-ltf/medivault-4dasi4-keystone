@@ -228,6 +228,9 @@ services:
       INTEGRATION_MODE: reel
       DATA_DIR: /app/data
       SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"   # console H2 ouverte depuis le navigateur du PC
+      # Keycloak : le service vérifie lui-même le jeton JWT (clés publiques du realm medivault)
+      MEDIVAULT_SECURITY_ENABLED: "true"
+      MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
     volumes:
       - medicament-data:/app/data
 

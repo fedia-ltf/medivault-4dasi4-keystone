@@ -32,7 +32,7 @@ public class ControleRoles implements WebMvcConfigurer, HandlerInterceptor {
     public boolean preHandle(HttpServletRequest requete, HttpServletResponse reponse, Object handler) {
         String methode = requete.getMethod();
         boolean ecriture = "POST".equals(methode) || "PUT".equals(methode) || "DELETE".equals(methode) || "PATCH".equals(methode);
-        String role = requete.getHeader(ROLE);
+        String role = Identite.role(requete.getHeader(ROLE));   // jeton Keycloak d'abord, sinon en-tête de la Gateway
         if (ecriture && role != null && !"ADMIN".equalsIgnoreCase(role.trim())) {
             throw new AccesRefuseException("Action réservée à l'administrateur : le catalogue et les quotas ne peuvent être modifiés que par lui.");
         }

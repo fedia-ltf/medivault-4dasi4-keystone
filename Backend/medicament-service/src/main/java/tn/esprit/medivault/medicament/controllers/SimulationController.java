@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.controllers;
 
+import tn.esprit.medivault.medicament.config.Identite;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -80,6 +81,7 @@ public class SimulationController {
     }
 
     private static void exigerAdmin(String role) {
+        role = Identite.role(role);
         if (role == null || !"ADMIN".equalsIgnoreCase(role.trim())) {
             throw new AccesRefuseException("Le simulateur de crise est réservé à l'administrateur.");
         }

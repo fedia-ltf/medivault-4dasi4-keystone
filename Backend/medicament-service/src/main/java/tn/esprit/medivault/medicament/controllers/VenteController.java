@@ -1,5 +1,6 @@
 package tn.esprit.medivault.medicament.controllers;
 
+import tn.esprit.medivault.medicament.config.Identite;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,6 +39,7 @@ public class VenteController {
                                       @Parameter(hidden = true) @RequestHeader(value = "X-User-Id", required = false) String utilisateur) {
         // Appel venu de la Gateway (rôle présent) : seul un pharmacien, et seulement pour SA pharmacie.
         // Rôle absent : appel interne d'un autre microservice (ex. soin-domicile-service par Feign), accepté.
+        role = Identite.role(role);
         if (role != null) {
             if (!"PHARMACIEN".equalsIgnoreCase(role.trim())) {
                 throw new AccesRefuseException("Seul un pharmacien peut déclarer une vente.");

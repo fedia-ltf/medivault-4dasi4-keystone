@@ -1,0 +1,5 @@
+# Configuration propre à ordonnance-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: ordonnance-service
+    description: "Ordonnances, contrôle des allergies et statut de délivrance"

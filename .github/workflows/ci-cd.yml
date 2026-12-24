@@ -1,10 +1,10 @@
 # =====================================================================================
 # CI/CD de MediVault
 #   CI : à chaque Pull Request vers main (et à chaque push sur main) :
-#        - build + tests Maven de chacun des 10 microservices (en parallèle)
+#        - build + tests Maven de chacun des 11 projets back-end (en parallèle)
 #        - tests + build de production du front Angular
 #   CD : seulement après un push sur main (merge d'une PR) et si toute la CI est verte :
-#        - construction des 11 images Docker (Dockerfiles du dépôt)
+#        - construction des 12 images Docker (Dockerfiles du dépôt)
 #        - publication sur GitHub Container Registry : ghcr.io/<owner>/medivault-<service>
 #          avec les tags « latest » et « sha-<commit> »
 # Aucun secret à créer : la publication utilise le GITHUB_TOKEN fourni par GitHub Actions.
@@ -37,6 +37,7 @@ jobs:
       matrix:
         service:
           - eureka-server
+          - config-server
           - api-gateway
           - user-service
           - dossier-service
@@ -127,6 +128,7 @@ jobs:
       matrix:
         include:
           - { image: eureka-server, context: Backend/eureka-server }
+          - { image: config-server, context: Backend/config-server }
           - { image: api-gateway, context: Backend/api-gateway }
           - { image: user-service, context: Backend/user-service }
           - { image: dossier-service, context: Backend/dossier-service }

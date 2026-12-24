@@ -1,0 +1,5 @@
+# Configuration propre à dossier-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: dossier-service
+    description: "Dossier médical, consultations et accès des professionnels (MySQL)"

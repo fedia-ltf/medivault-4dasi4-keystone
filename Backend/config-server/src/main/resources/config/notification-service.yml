@@ -1,0 +1,5 @@
+# Configuration propre à notification-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: notification-service
+    description: "Notifications des utilisateurs à partir des événements RabbitMQ"

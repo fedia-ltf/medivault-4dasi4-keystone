@@ -7,7 +7,7 @@
 #
 # 2) Seulement l'infrastructure (les microservices lancés depuis IntelliJ / mvn spring-boot:run, puis ng serve) :
 #      docker compose up -d
-#    Ordre des services : eureka-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, notification, api-gateway.
+#    Ordre des services : eureka-server, config-server, user, dossier, ordonnance, medicament, soin, analyse, rendezvous, notification, api-gateway.
 #
 #   Tout effacer, données comprises :  docker compose --profile app down -v
 #
@@ -25,7 +25,7 @@
 #   openwa         WhatsApp auto-hébergé (profil « whatsapp ») : fiche de soin à l'infirmier
 #                  docker compose up -d openwa                               -> http://localhost:2785 (tableau de bord)
 #
-#   Profil app :   eureka 8761 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
+#   Profil app :   eureka 8761 · config-server 8888 · gateway 9000 (seule porte d'entrée de l'API) · front 4200
 #                  user 8081 · dossier 8082 · ordonnance 8083 · medicament 8084 · soin 8085 · analyse 8086 · rendezvous 8087 · notification 8088 (interne)
 #                  (les ports des services sont ouverts pour Swagger et la console H2 ; le front et Postman passent par la Gateway)
 #
@@ -39,11 +39,15 @@ x-microservice: &microservice
   depends_on:
     eureka:
       condition: service_started
+    config-server:
+      condition: service_healthy
     rabbitmq:
       condition: service_healthy
 
 x-environnement: &environnement
-  SPRING_CLOUD_CONFIG_ENABLED: "false"
+  # Configuration centralisée : config-server (fichiers de Backend/config-server/src/main/resources/config)
+  SPRING_CLOUD_CONFIG_ENABLED: "true"
+  SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
   # Eureka du conteneur « eureka » ; chaque service s'inscrit avec l'adresse IP de son conteneur
   SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":true}}}'
   SPRING_RABBITMQ_HOST: rabbitmq
@@ -159,6 +163,27 @@ services:
     environment:
       JAVA_OPTS: "-Xmx256m -XX:+UseSerialGC"
 
+  # Configuration centralisée (Spring Cloud Config, profil native) : http://localhost:8888/analyse-service/default
+  config-server:
+    profiles: ["app"]
+    build: ./Backend/config-server
+    restart: on-failure
+    ports:
+      - "8888:8888"
+    depends_on:
+      eureka:
+        condition: service_started
+    environment:
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":true}}}'
+      JAVA_OPTS: "-Xmx256m -XX:+UseSerialGC"
+    healthcheck:
+      # les microservices attendent que la configuration soit servie avant de démarrer
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8888 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
   user-service:
     <<: *microservice
     build: ./Backend/user-service
@@ -167,6 +192,8 @@ services:
     depends_on:
       eureka:
         condition: service_started
+      config-server:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       mongo:
@@ -192,6 +219,8 @@ services:
     depends_on:
       eureka:
         condition: service_started
+      config-server:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       mysql:
@@ -208,6 +237,8 @@ services:
     depends_on:
       eureka:
         condition: service_started
+      config-server:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       mysql:

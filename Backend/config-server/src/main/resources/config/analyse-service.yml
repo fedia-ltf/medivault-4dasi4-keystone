@@ -1,0 +1,5 @@
+# Configuration propre à analyse-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: analyse-service
+    description: "Analyses biologiques et saisie des résultats par le laboratoire"

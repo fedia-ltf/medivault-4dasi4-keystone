@@ -1,0 +1,16 @@
+# =====================================================================================
+# Configuration PARTAGÉE par tous les microservices de MediVault (servie par config-server)
+#   Un service la reçoit au démarrage grâce à spring.config.import=optional:configserver:...
+#   Priorité : ces valeurs passent avant le application.yml / application.properties du service,
+#   mais après les variables d'environnement (docker-compose.yml).
+#   Vérifier : http://localhost:8888/analyse-service/default  puis  /actuator/info d'un service.
+# =====================================================================================
+management:
+  info:
+    env:
+      enabled: true   # /actuator/info affiche les clés info.* ci-dessous
+
+info:
+  projet: MediVault
+  equipe: Keystone (4DAS_I4, ESPRIT)
+  configuration: centralisée par config-server (port 8888)

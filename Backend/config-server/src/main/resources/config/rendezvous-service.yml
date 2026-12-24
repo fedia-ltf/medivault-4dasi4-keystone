@@ -1,0 +1,5 @@
+# Configuration propre à rendezvous-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: rendezvous-service
+    description: "Créneaux et rendez-vous chez le médecin ou au laboratoire"

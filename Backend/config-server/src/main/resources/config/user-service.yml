@@ -1,0 +1,5 @@
+# Configuration propre à user-service (servie par config-server ; s'ajoute à application.yml)
+info:
+  service:
+    nom: user-service
+    description: "Comptes, rôles Keycloak et profils professionnels (MongoDB)"

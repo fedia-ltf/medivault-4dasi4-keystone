@@ -98,8 +98,8 @@ L'application est composée de **sept microservices métier** et de composants d
 | Eureka Server | 8761 | Découverte des services |
 | Keycloak | 8180 | Authentification et rôles (OAuth2 / JWT) : PATIENT, MEDECIN, PHARMACIEN, LABORANTIN, ADMIN |
 | RabbitMQ | 5672 (console 15672) | Exchange `medivault.events` (topic), une file durable par service consommateur |
-| Config Server | 8888 | Prévu : chaque service l'importe déjà en `optional:` |
-| notification-service | 8088 | Prévu : consommera les événements de notification (voir plus bas) |
+| Config Server | 8888 | Configuration centralisée (Spring Cloud Config, profil `native`) : `config/application.yml` partagé + un fichier par service ; chaque service l'importe en `optional:configserver:` |
+| notification-service | 8088 | Notifications des utilisateurs : consomme les événements de tous les services, flux temps réel (SSE) lu par le front |
 
 ---
 
@@ -110,13 +110,14 @@ L'application est composée de **sept microservices métier** et de composants d
 
 | Microservice | Appelle (synchrone, OpenFeign) | Publie | Consomme |
 |---|---|---|---|
-| `user-service` | Keycloak Admin API (création du compte, rôle) | `UtilisateurCree` | — |
-| `dossier-service` | `user-service` : le médecin existe, est actif et a le rôle MEDECIN | `ConsultationAjoutee` | `UtilisateurCree` (dossier vide), `RendezVousConfirme` (accès ACTIF), `RendezVousAnnule` (accès retiré), `OrdonnanceCreee`, `OrdonnanceStatutModifie` (ordonnance et son statut dans le dossier), `ResultatDisponible`, `SoinRealise` (liens dans le dossier) |
-| `ordonnance-service` | `dossier-service` : allergies du patient | `OrdonnanceCreee`, `OrdonnanceStatutModifie` | `VenteSensibleEnregistree` (quantité délivrée, statut) |
-| `medicament-service` | `ordonnance-service` : ordonnance par code (statut, lignes) ; `user-service` : pharmacie active, liste des pharmacies | `VenteSensibleEnregistree`, `SanctionPharmacie`, `QuotaBientotEpuise` | — |
-| `soin-domicile-service` | `ordonnance-service` : ordonnance valide pour le patient ; `medicament-service` : vente d'un médicament sensible injecté | `SoinRealise`, `AlerteMesure` | `MedicamentRetire` (injections prévues de ce médicament annulées) |
-| `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee` (analyse EN_ATTENTE), `RendezVousConfirme` (EN_COURS), `RendezVousAnnule` (retour EN_ATTENTE) |
-| `rendezvous-service` | `user-service` : jours et heures de travail ; `analyse-service` : l'analyse est-elle EN_ATTENTE et au patient ? | `RendezVousConfirme`, `RendezVousAnnule` | `ConsultationAjoutee` |
+| `user-service` (commun) | Keycloak Admin API (création du compte, rôle) | `UtilisateurCree`, `UtilisateurStatutModifie` | — |
+| `dossier-service` | `user-service` : le médecin existe, est actif et a le rôle MEDECIN ; `rendezvous-service` : un rendez-vous CONFIRME existe entre le patient et le médecin | `ConsultationAjoutee` | `UtilisateurCree`, `RendezVousConfirme`, `RendezVousAnnule`, `OrdonnanceCreee`, `OrdonnanceStatutModifie`, `OrdonnanceAnnulee`, `ResultatDisponible`, `SoinRealise` |
+| `ordonnance-service` | `dossier-service` : allergies du patient ; `rendezvous-service` : rendez-vous de la consultation ; `user-service` : nom et e-mail du patient (PDF) | `OrdonnanceCreee`, `OrdonnanceStatutModifie`, `OrdonnanceAnnulee` | `VenteSensibleEnregistree` |
+| `medicament-service` | `ordonnance-service` : ordonnance par code ; `user-service` : pharmacie active, liste des pharmacies ; `dossier-service` : allergies avant une vente | `VenteSensibleEnregistree`, `SanctionPharmacie`, `QuotaBientotEpuise`, `QuotaRedistribue`, `MedicamentRetire` | `UtilisateurStatutModifie` |
+| `soin-domicile-service` | `ordonnance-service` : ordonnance valide ; `medicament-service` : vente d'un médicament sensible injecté ; `user-service` : noms, téléphones et adresses (fiche de soin) | `SoinRealise`, `AlerteMesure`, `VisiteDemandee`, `InfirmierAffecte`, `PlanSuiviCree` | `MedicamentRetire` |
+| `analyse-service` | `user-service` : le compte qui saisit est-il un LABORANTIN actif ? ; `dossier-service` : le laboratoire a-t-il un accès ACTIF au dossier ? | `AnalyseAffectee`, `ResultatDisponible` | `ConsultationAjoutee`, `RendezVousConfirme`, `RendezVousAnnule` |
+| `rendezvous-service` | `user-service` : jours et heures de travail ; `analyse-service` : l'analyse est-elle EN_ATTENTE et au patient ? | `RendezVousConfirme`, `RendezVousAnnule`, `RendezVousReprogramme`, `RendezVousAReprogrammer`, `RendezVousReprogrammationRefusee`, `IndisponibiliteCreee`, `IndisponibiliteAnnulee`, événements de liste d'attente (`waitlist.*`) | `ConsultationAjoutee` |
+| `notification-service` (commun) | `user-service` : destinataire de la notification | — | Les événements des autres services (une file par clé, file d'erreurs `notification.dlq`) |
 
 ### Événements métier
 
@@ -129,15 +130,20 @@ L'application est composée de **sept microservices métier** et de composants d
 | `OrdonnanceCreee` | `ordonnance.creee` | ordonnance | dossier (journalisé seulement : l'ordonnance attend la pharmacie) | ordonnanceId, code, patientId, medecinId, dateEmission |
 | `OrdonnanceStatutModifie` | `ordonnance.statut.modifie` | ordonnance | dossier (ajoute l'ordonnance au dossier quand la pharmacie la valide ou la délivre) | ordonnanceId, code, patientId, medecinId, statut, date |
 | `VenteSensibleEnregistree` | `vente.sensible.enregistree` | medicament | ordonnance | ordonnanceId, medicamentId, quantite, pharmacieId, date |
-| `SanctionPharmacie` | `pharmacie.sanction` | medicament | notification (prévu) | pharmacie, motif |
-| `QuotaBientotEpuise` | `quota.bientot.epuise` | medicament | notification (prévu) | pharmacie, médicament, quota utilisé à 80 % |
-| `AnalyseAffectee` | `analyse.affectee` | analyse | notification (prévu) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, rendezVousId, date |
-| `ResultatDisponible` | `resultat.disponible` | analyse | dossier, notification (prévu) | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, date |
+| `SanctionPharmacie` | `pharmacie.sanction` | medicament | notification | pharmacie, motif |
+| `QuotaBientotEpuise` | `quota.bientot.epuise` | medicament | notification | pharmacie, médicament, quota utilisé à 80 % |
+| `QuotaRedistribue` | `quota.redistribue` | medicament | notification | simulationId, pharmacieId, medicamentId, ancienQuota, nouveauQuota, motif |
+| `AnalyseAffectee` | `analyse.affectee` | analyse | notification | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, rendezVousId, date |
+| `ResultatDisponible` | `resultat.disponible` | analyse | dossier, notification | analyseId, patientId, medecinId, laboratoireId, typeAnalyse, date |
 | `SoinRealise` | `soin.realise` | soin-domicile | dossier | visiteId, patientId, typeSoin, mesures, observations, date |
-| `AlerteMesure` | `mesure.alerte` | soin-domicile | notification (prévu) | visiteId, patientId, medecinId, tension, glycemie, seuil |
-| `MedicamentRetire` | `medicament.retire` | medicament (prévu) | soin-domicile | medicamentId, medicamentNom, motif, date |
+| `AlerteMesure` | `mesure.alerte` | soin-domicile | notification | visiteId, patientId, medecinId, tension, glycemie, seuil |
+| `MedicamentRetire` | `medicament.retire` | medicament | soin-domicile | medicamentId, medicamentNom, motif, date |
+| `OrdonnanceAnnulee` | `ordonnance.annulee` | ordonnance | dossier, notification | ordonnanceId, code, patientId, medecinId, motif, date |
+| `UtilisateurStatutModifie` | `utilisateur.statut.modifie` | user | medicament | utilisateurId, role, actif, nom |
+| `VisiteDemandee`, `InfirmierAffecte`, `PlanSuiviCree` | `visite.demandee`, `visite.infirmier.affecte`, `plan.suivi.cree` | soin-domicile | notification | visiteId ou planId, patientId, pharmacieId, typeSoin, date, adresse (+ infirmier) |
+| Reprogrammation, indisponibilités, liste d'attente | `rendezvous.reprogramme`, `rendezvous.a-reprogrammer`, `rendezvous.reprogrammation-refusee`, `indisponibilite.*`, `waitlist.*` | rendezvous | notification | rendez-vous, patient, professionnel, date |
 
-Tant que `notification-service` n'existe pas, les événements marqués « prévu » sont publiés mais aucune file ne les reçoit.
+`notification-service` reçoit aussi `UtilisateurCree`, `OrdonnanceCreee`, `SoinRealise`, `RendezVousConfirme` et `RendezVousAnnule` pour prévenir les personnes concernées ; un message illisible part dans la file d'erreurs `notification.dlq`.
 
 **Données locales alimentées par les événements :**
 - `dossier-service` crée l'accès d'un professionnel au dossier à la réception de `RendezVousConfirme` et le retire avec `RendezVousAnnule` ; ordonnances, résultats et soins y sont référencés par des liens.
@@ -153,6 +159,10 @@ Tant que `notification-service` n'existe pas, les événements marqués « prév
 | ordonnance → user | Ordonnance créée ; PDF non envoyé par e-mail (nom et adresse du patient inconnus) |
 | medicament → ordonnance / user | Vente refusée (service indisponible) ; ordonnance ou compte inconnu : refus |
 | soin-domicile → ordonnance / medicament | Visite non acceptée (503) ; ordonnance introuvable : 422 |
+| dossier → user | Consultation refusée (503) ; compte inconnu : 403 |
+| dossier → rendezvous | Consultation refusée (503) ; aucun rendez-vous confirmé : 403 |
+| ordonnance → rendezvous | Ordonnance enregistrée « EN_ATTENTE_VERIFICATION » ; aucun rendez-vous pour la consultation : 409 |
+| notification → user | Notification enregistrée sans les informations du destinataire |
 | analyse → user | Saisie du résultat refusée (503) ; compte inconnu, non LABORANTIN ou désactivé : 403 |
 | analyse → dossier | Saisie du résultat refusée (503) ; accès retiré : 403 |
 | rendezvous → user | Créneaux non générés (503) |
@@ -211,13 +221,13 @@ La liste complète est dans le Swagger unifié : http://localhost:9000/swagger-u
 | Domaine | Technologies |
 |---|---|
 | Back-end | Java 17, Spring Boot 3.5 (Eureka et Gateway : Spring Boot 4), Spring Data JPA, Spring Data MongoDB |
-| Spring Cloud | Gateway (WebFlux), Eureka, OpenFeign, Config Server (prévu) |
+| Spring Cloud | Gateway (WebFlux), Eureka, OpenFeign, Config Server |
 | Messagerie | RabbitMQ (Spring AMQP) |
 | Résilience | Resilience4j |
 | Sécurité | Keycloak (OAuth2 / JWT), Spring Security (Gateway, user-service) |
 | Front-end | Angular 20, Tailwind CSS |
 | Bases de données | MySQL, H2 (fichier), MongoDB |
-| Déploiement | Docker, Docker Compose |
+| Déploiement | Docker, Docker Compose, GitHub Actions (CI/CD), GitHub Container Registry |
 | Documentation des API | Swagger / OpenAPI (springdoc), Postman |
 | Gestion de projet | GitHub, Trello |
 
@@ -228,15 +238,17 @@ La liste complète est dans le Swagger unifié : http://localhost:9000/swagger-u
 ```
 medivault-4dasi4-keystone/
 ├── Backend/
-│   ├── eureka-server/ · api-gateway/
+│   ├── eureka-server/ · config-server/ · api-gateway/
 │   ├── user-service/ · dossier-service/ · ordonnance-service/
 │   ├── medicament-service/ · soin-domicile-service/
-│   └── analyse-service/ · rendezvous-service/
+│   ├── analyse-service/ · rendezvous-service/
+│   └── notification-service/
 ├── Frontend/medivault-frontend/   # application Angular (une page par module)
 ├── Documentation/
 │   ├── Presentation/              # support de présentation
 │   ├── Diagrams/                  # cas d'utilisation, classes, architecture, communication
 │   └── MediVault_Dossier_Technique.docx
+├── .github/workflows/ci-cd.yml    # CI/CD GitHub Actions
 ├── docker-compose.yml             # infrastructure + profil « app » (toute l'application)
 ├── .gitignore
 └── README.md
@@ -268,7 +280,8 @@ Le premier lancement construit les images (quelques minutes). Ensuite, en 1 à 2
 |---|---|
 | **Application (front Angular)** | http://localhost:4200 |
 | **API Gateway** (seule porte d'entrée de l'API) | http://localhost:9000/api/... |
-| **Swagger unifié** (les 7 services) | http://localhost:9000/swagger-ui.html |
+| **Swagger unifié** (les 8 services) | http://localhost:9000/swagger-ui.html |
+| Config Server (configuration d'un service) | http://localhost:8888/analyse-service/default |
 | Eureka (services inscrits) | http://localhost:8761 |
 | RabbitMQ (files et messages) | http://localhost:15672 (`guest` / `guest`) |
 | Keycloak (comptes et rôles) | http://localhost:8180 (`admin` / `admin`, realm `medivault`) |
@@ -295,8 +308,8 @@ docker compose up -d rabbitmq   # RabbitMQ dans Docker, seulement s'il n'est pas
 ```
 
 Puis, dans cet ordre (IntelliJ ou `mvn spring-boot:run` dans chaque dossier de `Backend/`) :
-`eureka-server` → `user-service` (profil `keycloak`) → `dossier-service` → `ordonnance-service` → `medicament-service`
-→ `soin-domicile-service` → `analyse-service` → `rendezvous-service` → `api-gateway`, et enfin le front :
+`eureka-server` → `config-server` → `user-service` (profil `keycloak`) → `dossier-service` → `ordonnance-service` → `medicament-service`
+→ `soin-domicile-service` → `analyse-service` → `rendezvous-service` → `notification-service` → `api-gateway`, et enfin le front :
 
 ```bash
 cd Frontend/medivault-frontend
@@ -349,11 +362,11 @@ Le pipeline GitHub Actions [`.github/workflows/ci-cd.yml`](.github/workflows/ci-
 
 | Étape | Quand | Ce qui est fait |
 |---|---|---|
-| **CI · Backend** | PR et push sur `main` | `mvn verify` (build + tests) des 10 microservices, en parallèle ; MongoDB et RabbitMQ sont fournis au besoin |
+| **CI · Backend** | PR et push sur `main` | `mvn verify` (build + tests) des 11 projets back-end (dont `config-server`), en parallèle ; MongoDB et RabbitMQ sont fournis au besoin |
 | **CI · Frontend** | PR et push sur `main` | `npm ci`, tests Karma (Chrome headless), `ng build --configuration production` |
-| **CD · Images Docker** | push sur `main` seulement, si toute la CI est verte | build des 11 images (Dockerfiles du dépôt) et publication sur GitHub Container Registry |
+| **CD · Images Docker** | push sur `main` seulement, si toute la CI est verte | build des 12 images (Dockerfiles du dépôt) et publication sur GitHub Container Registry |
 
-Images publiées (tags `latest` et `sha-<commit>`) : `ghcr.io/fedia-ltf/medivault-<service>`, avec `<service>` parmi `eureka-server`, `api-gateway`, `user-service`, `dossier-service`, `ordonnance-service`, `medicament-service`, `soin-domicile-service`, `analyse-service`, `rendezvous-service`, `notification-service` et `frontend`.
+Images publiées (tags `latest` et `sha-<commit>`) : `ghcr.io/fedia-ltf/medivault-<service>`, avec `<service>` parmi `eureka-server`, `config-server`, `api-gateway`, `user-service`, `dossier-service`, `ordonnance-service`, `medicament-service`, `soin-domicile-service`, `analyse-service`, `rendezvous-service`, `notification-service` et `frontend`.
 
 ```bash
 docker pull ghcr.io/fedia-ltf/medivault-user-service:latest
@@ -364,7 +377,8 @@ Aucun secret n'est à configurer : la publication utilise le `GITHUB_TOKEN` du w
 ## Documentation
 
 - [Dossier technique (Word)](Documentation/MediVault_Dossier_Technique.docx)
-- [Présentation — Validation 1](Documentation/Presentation/)
+- [Présentation — Soutenance finale](Documentation/Presentation/MediVault_Soutenance.pdf) ([version animée HTML](Documentation/Presentation/MediVault_Soutenance.html))
+- [Présentation — Validation 1](Documentation/Presentation/MediVault_Presentation.pdf)
 - [Architecture détaillée](Documentation/Diagrams/architecture-detaillee.png)
 - [Diagramme de cas d'utilisation](Documentation/Diagrams/cas-utilisation.png)
 - [Diagramme de classes](Documentation/Diagrams/diagramme-classes.png)

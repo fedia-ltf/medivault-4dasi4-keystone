@@ -4,6 +4,7 @@ import tn.esprit.medivault.notification.entity.Notification;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.enums.StatutEnvoiEmail;
+import tn.esprit.medivault.notification.enums.StatutLivraison;
 
 import java.time.LocalDateTime;
 
@@ -23,7 +24,10 @@ public record NotificationResponse(
         String referenceType,
         String referenceId,
         String eventId,
-        StatutEnvoiEmail statutEmail
+        StatutEnvoiEmail statutEmail,
+        StatutLivraison statutWeb,
+        StatutLivraison statutEmailCanal,
+        StatutLivraison statutWhatsapp
 ) {
     public static NotificationResponse from(Notification n) {
         return new NotificationResponse(
@@ -42,7 +46,10 @@ public record NotificationResponse(
                 n.getReferenceType(),
                 n.getReferenceId(),
                 n.getEventId(),
-                n.getStatutEmail()
+                n.getStatutEmail(),
+                n.getStatutWeb(),
+                n.getStatutEmailCanal(),
+                n.getStatutWhatsapp()
         );
     }
 }

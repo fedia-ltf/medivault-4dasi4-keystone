@@ -78,12 +78,6 @@
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
 
-        <!-- E-mail (SMTP) : envoi du PDF de l'ordonnance au patient -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-mail</artifactId>
-        </dependency>
-
         <!-- Génération du PDF de l'ordonnance -->
         <dependency>
             <groupId>com.github.librepdf</groupId>

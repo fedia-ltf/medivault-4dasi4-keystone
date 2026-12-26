@@ -13,11 +13,15 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.esprit.medivault.notification.config.IdentiteJwtService;
 import tn.esprit.medivault.notification.config.IdentiteJwtService.IdentiteResolue;
+import tn.esprit.medivault.notification.dto.LivraisonNotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationStatsResponse;
+import tn.esprit.medivault.notification.dto.WhatsAppVisiteDispatchResponse;
+import tn.esprit.medivault.notification.enums.CanalNotification;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.messaging.NotificationStreamService;
 import tn.esprit.medivault.notification.service.INotificationService;
+import tn.esprit.medivault.notification.service.VisiteWhatsAppService;
 
 import java.util.List;
 import java.util.Map;
@@ -31,6 +35,7 @@ public class NotificationController {
     private final INotificationService notificationService;
     private final NotificationStreamService notificationStreamService;
     private final IdentiteJwtService identiteJwtService;
+    private final VisiteWhatsAppService visiteWhatsAppService;
 
     @GetMapping("/destinataire/{destinataireId}")
     @Operation(summary = "Lister les notifications d'un utilisateur (filtres optionnels nonLuesSeulement & categorie)")
@@ -162,6 +167,51 @@ public class NotificationController {
             throw new AccessDeniedException("Consultation globale réservée aux administrateurs.");
         }
         return ResponseEntity.ok(notificationService.listerAdmin(destinataireId, categorie, typeEvenement, lue));
+    }
+
+    @GetMapping("/{id}/livraisons")
+    @Operation(summary = "Consulter l'état de livraison par canal (WEB, EMAIL, WHATSAPP) d'une notification")
+    public ResponseEntity<List<LivraisonNotificationResponse>> listerLivraisons(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerUserRole,
+            Authentication authentication) {
+
+        IdentiteResolue identite = identiteJwtService.resoudre(authentication, headerUserId, headerUserRole);
+        return ResponseEntity.ok(notificationService.listerLivraisons(id, identite.userId(), identite.estAdmin()));
+    }
+
+    @PostMapping("/{id}/livraisons/{canal}/relancer")
+    @Operation(summary = "Relancer manuellement la livraison d'une notification sur un canal (WEB, EMAIL, WHATSAPP)")
+    public ResponseEntity<LivraisonNotificationResponse> relancerLivraison(
+            @PathVariable("id") Long id,
+            @PathVariable("canal") CanalNotification canal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerUserRole,
+            Authentication authentication) {
+
+        IdentiteResolue identite = identiteJwtService.resoudre(authentication, headerUserId, headerUserRole);
+        return ResponseEntity.ok(notificationService.relancerLivraison(id, canal, identite.userId(), identite.estAdmin()));
+    }
+
+    @PostMapping("/whatsapp/visite/{visiteId}")
+    @Operation(summary = "Envoyer manuellement la notification WhatsApp (+ fiche PDF) à l'infirmier via notification-service")
+    public ResponseEntity<WhatsAppVisiteDispatchResponse> envoyerWhatsAppVisite(
+            @PathVariable("visiteId") Long visiteId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerUserRole,
+            Authentication authentication) {
+
+        IdentiteResolue identite = identiteJwtService.resoudre(authentication, headerUserId, headerUserRole);
+        boolean estPharmacienJwt = authentication != null && authentication.getAuthorities() != null
+                && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_PHARMACIEN".equalsIgnoreCase(a.getAuthority())
+                        || "PHARMACIEN".equalsIgnoreCase(a.getAuthority()));
+        boolean estPharmacienHeader = authentication == null && "PHARMACIEN".equalsIgnoreCase(headerUserRole);
+        if (identite == null || (!identite.estAdmin() && !estPharmacienJwt && !estPharmacienHeader)) {
+            throw new AccessDeniedException("Seul un pharmacien ou administrateur peut déclencher cet envoi WhatsApp.");
+        }
+        return ResponseEntity.ok(visiteWhatsAppService.envoyerPourVisite(visiteId));
     }
 
     @GetMapping(value = "/stream/{destinataireId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

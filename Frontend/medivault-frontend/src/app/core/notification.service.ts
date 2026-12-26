@@ -4,10 +4,13 @@ import { Observable, catchError, forkJoin, of, tap } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   CATEGORIES_META,
+  CanalNotification,
   CategorieNotification,
+  LivraisonNotificationDto,
   NotificationDto,
   NotificationStatsDto,
-  PageResponse
+  PageResponse,
+  PreferenceNotificationDto
 } from './notification.model';
 
 @Injectable({ providedIn: 'root' })
@@ -110,6 +113,37 @@ export class NotificationService {
     return this.http
       .get<NotificationStatsDto>(`${this.baseUrl}/destinataire/${encodeURIComponent(destinataireId)}/compteur`)
       .pipe(tap(s => this.stats.set(s)));
+  }
+
+  chargerLivraisons(notificationId: number): Observable<LivraisonNotificationDto[]> {
+    return this.http.get<LivraisonNotificationDto[]>(`${this.baseUrl}/${notificationId}/livraisons`);
+  }
+
+  relancerLivraison(notificationId: number, canal: CanalNotification): Observable<LivraisonNotificationDto> {
+    return this.http.post<LivraisonNotificationDto>(
+      `${this.baseUrl}/${notificationId}/livraisons/${canal}/relancer`,
+      {}
+    );
+  }
+
+  chargerPreferences(): Observable<PreferenceNotificationDto[]> {
+    return this.http.get<PreferenceNotificationDto[]>(`${this.baseUrl}/preferences/moi`);
+  }
+
+  enregistrerPreference(
+    utilisateurId: string,
+    payload: {
+      typeEvenement: string;
+      webActif: boolean;
+      emailActif: boolean;
+      whatsappActif: boolean;
+      consentementWhatsapp: boolean;
+    }
+  ): Observable<PreferenceNotificationDto> {
+    return this.http.put<PreferenceNotificationDto>(
+      `${this.baseUrl}/preferences/${encodeURIComponent(utilisateurId)}`,
+      payload
+    );
   }
 
   marquerLue(id: number): Observable<NotificationDto> {

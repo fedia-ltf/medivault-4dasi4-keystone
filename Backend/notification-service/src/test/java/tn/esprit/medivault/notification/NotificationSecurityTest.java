@@ -19,7 +19,9 @@ import tn.esprit.medivault.notification.dto.UtilisateurSummaryResponse;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.repository.EvenementConsommeRepository;
+import tn.esprit.medivault.notification.repository.LivraisonNotificationRepository;
 import tn.esprit.medivault.notification.repository.NotificationRepository;
+import tn.esprit.medivault.notification.repository.PreferenceNotificationRepository;
 import tn.esprit.medivault.notification.service.INotificationService;
 
 import java.time.Instant;
@@ -50,6 +52,12 @@ class NotificationSecurityTest {
     private NotificationRepository notificationRepository;
 
     @Autowired
+    private LivraisonNotificationRepository livraisonRepository;
+
+    @Autowired
+    private PreferenceNotificationRepository preferenceRepository;
+
+    @Autowired
     private EvenementConsommeRepository evenementConsommeRepository;
 
     @MockitoBean
@@ -73,6 +81,8 @@ class NotificationSecurityTest {
 
     @BeforeEach
     void setup() {
+        livraisonRepository.deleteAll();
+        preferenceRepository.deleteAll();
         notificationRepository.deleteAll();
         evenementConsommeRepository.deleteAll();
 

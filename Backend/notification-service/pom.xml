@@ -80,6 +80,12 @@
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
 
+        <!-- Envoi e-mail SMTP (Mailpit local / SMTP de secours) avec pièces jointes -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Documentation OpenAPI / Swagger -->
         <dependency>
             <groupId>org.springdoc</groupId>

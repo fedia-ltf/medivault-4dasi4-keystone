@@ -16,9 +16,8 @@ public interface IVisiteService {
     Visite modifier(Long id, VisiteUpdateRequest r);
     void supprimer(Long id);
     Visite accepter(Long id, AcceptationRequest r);
-    WhatsAppMessage messageWhatsApp(Long id);
 
-    /** Fiche de soin PDF (patient, soin, ordonnance, infirmier, pharmacie) : celle envoyée à l'infirmier. */
+    /** Fiche de soin PDF (patient, soin, ordonnance, infirmier, pharmacie) : utilisée par notification-service. */
     byte[] fichePdf(Long id);
     Visite saisirRapport(Long id, RapportRequest r);
     Visite annuler(Long id);

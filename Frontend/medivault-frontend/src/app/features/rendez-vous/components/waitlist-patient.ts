@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Icon } from '../../../shared/icon';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/notification.service';
 import { Analyse } from '../../analyses/models/analyse.model';
 import {
   CreneauIndisponible,
@@ -494,11 +495,25 @@ export class WaitlistPatientComponent {
     return this.datesIndisponibles().find(g => g.date === d)?.slots ?? [];
   });
 
+  protected notifService = inject(NotificationService);
+  private dernierNotifIdTraite: number | null = null;
+
   constructor() {
     this.charger();
     this.chargerIndisponibles();
     const timer = setInterval(() => this.maintenantMs.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+
+    // Réagit aux notifications Smart Waitlist diffusées par le flux SSE central (notification-service)
+    effect(() => {
+      const notif = this.notifService.derniereNotification();
+      if (notif && notif.categorie === 'WAITLIST' && notif.id !== this.dernierNotifIdTraite) {
+        this.dernierNotifIdTraite = notif.id;
+        this.messageSucces.set(notif.message);
+        this.charger();
+        this.chargerIndisponibles();
+      }
+    });
   }
 
   protected heuresFinOptions() {
@@ -526,13 +541,6 @@ export class WaitlistPatientComponent {
         this.chargement.set(false);
         this.messageErreur.set('Impossible de charger votre liste d’attente.');
       }
-    });
-
-    this.waitlist.chargerNotifications(patientId).subscribe({ error: () => void 0 });
-    this.waitlist.demarrerFlux(patientId, notif => {
-      this.messageSucces.set(notif.message);
-      this.charger();
-      this.chargerIndisponibles();
     });
   }
 

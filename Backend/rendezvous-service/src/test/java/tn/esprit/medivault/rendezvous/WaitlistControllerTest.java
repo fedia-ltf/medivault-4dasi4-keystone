@@ -10,7 +10,6 @@ import tn.esprit.medivault.rendezvous.controller.WaitlistController;
 import tn.esprit.medivault.rendezvous.dto.DemandeAttenteResponse;
 import tn.esprit.medivault.rendezvous.enums.StatutDemandeAttente;
 import tn.esprit.medivault.rendezvous.enums.TypeProfessionnel;
-import tn.esprit.medivault.rendezvous.messaging.WaitlistNotificationStreamService;
 import tn.esprit.medivault.rendezvous.service.IWaitlistService;
 
 import java.time.DayOfWeek;
@@ -34,9 +33,6 @@ class WaitlistControllerTest {
 
     @MockitoBean
     private IWaitlistService waitlistService;
-
-    @MockitoBean
-    private WaitlistNotificationStreamService notificationStreamService;
 
     @Test
     void patientNePeutPasCreerPourUnAutrePatient_403() throws Exception {

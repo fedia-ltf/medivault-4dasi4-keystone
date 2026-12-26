@@ -3,7 +3,6 @@ package tn.esprit.medivault.rendezvous.service;
 import tn.esprit.medivault.rendezvous.dto.CreneauIndisponibleResponse;
 import tn.esprit.medivault.rendezvous.dto.DemandeAttenteRequest;
 import tn.esprit.medivault.rendezvous.dto.DemandeAttenteResponse;
-import tn.esprit.medivault.rendezvous.dto.NotificationAttenteResponse;
 import tn.esprit.medivault.rendezvous.dto.RendezVousResponse;
 
 import java.time.LocalDate;
@@ -51,10 +50,6 @@ public interface IWaitlistService {
      * Marque la demande d'attente liée à un rendez-vous comme TERMINEE lorsque la consultation est ajoutée.
      */
     void marquerDemandeTermineePourRendezVous(Long rendezVousId);
-
-    List<NotificationAttenteResponse> getNotificationsPatient(String patientId);
-
-    NotificationAttenteResponse marquerNotificationLue(Long notificationId, String patientId);
 
     /**
      * Retourne uniquement les tranches de 30 minutes indisponibles (occupées ou non ouvertes)

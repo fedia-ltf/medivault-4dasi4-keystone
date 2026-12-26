@@ -10,14 +10,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tn.esprit.medivault.notification.dto.CreerNotificationCommand;
+import tn.esprit.medivault.notification.dto.LivraisonNotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationStatsResponse;
 import tn.esprit.medivault.notification.entity.Notification;
+import tn.esprit.medivault.notification.enums.CanalNotification;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.enums.StatutEnvoiEmail;
+import tn.esprit.medivault.notification.enums.StatutLivraison;
 import tn.esprit.medivault.notification.exception.NotificationNotFoundException;
-import tn.esprit.medivault.notification.messaging.NotificationStreamService;
+import tn.esprit.medivault.notification.repository.LivraisonNotificationRepository;
 import tn.esprit.medivault.notification.repository.NotificationRepository;
 
 import java.time.LocalDateTime;
@@ -29,8 +32,9 @@ import java.util.List;
 public class NotificationServiceImpl implements INotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final NotificationStreamService notificationStreamService;
-    private final EmailNotificationDispatcher emailDispatcher;
+    private final LivraisonNotificationRepository livraisonRepository;
+    private final ChannelPolicyService channelPolicyService;
+    private final MultiChannelDispatcher multiChannelDispatcher;
 
     @Override
     @Transactional
@@ -41,7 +45,13 @@ public class NotificationServiceImpl implements INotificationService {
             return null;
         }
 
-        StatutEnvoiEmail statutEmailInitial = determinerStatutEmailInitial(command);
+        ChannelPolicyService.ResolutionCanaux canaux = channelPolicyService.resoudre(
+                command.destinataireId(),
+                command.typeEvenement(),
+                command.inclureWeb(),
+                command.notifierParEmailSiConfigure(),
+                command.notifierParWhatsApp());
+
         Notification entity = Notification.builder()
                 .destinataireId(command.destinataireId())
                 .destinataireRole(command.destinataireRole())
@@ -57,25 +67,19 @@ public class NotificationServiceImpl implements INotificationService {
                 .referenceId(command.referenceId())
                 .eventId(command.eventId())
                 .cleDeduplication(cleDeduplication)
-                .statutEmail(statutEmailInitial)
+                .statutEmail(StatutEnvoiEmail.NON_APPLICABLE)
+                .statutWeb(StatutLivraison.PENDING)
+                .statutEmailCanal(StatutLivraison.NON_APPLICABLE)
+                .statutWhatsapp(StatutLivraison.NON_APPLICABLE)
                 .build();
 
         Notification saved = notificationRepository.save(entity);
+        multiChannelDispatcher.initialiserLivraisons(saved, command, canaux);
+        saved = notificationRepository.save(saved);
         NotificationResponse response = NotificationResponse.from(saved);
 
-        apresCommit(() -> {
-            notificationStreamService.diffuser(response);
-            if (command.notifierParEmailSiConfigure() && emailDispatcher.isActif()) {
-                StatutEnvoiEmail statutFinal = emailDispatcher.envoyerPourUtilisateur(
-                        command.destinataireId(), command.titre(), command.message());
-                if (statutFinal != saved.getStatutEmail()) {
-                    notificationRepository.findById(saved.getId()).ifPresent(n -> {
-                        n.setStatutEmail(statutFinal);
-                        notificationRepository.save(n);
-                    });
-                }
-            }
-        });
+        Long notificationId = saved.getId();
+        apresCommit(() -> multiChannelDispatcher.distribuerApresCommit(notificationId, command));
 
         return response;
     }
@@ -151,6 +155,7 @@ public class NotificationServiceImpl implements INotificationService {
         Notification notification = notificationRepository.findById(id)
                 .orElseThrow(() -> new NotificationNotFoundException(id));
         verifierAccesNotification(notification, callerId, estAdmin);
+        livraisonRepository.deleteByNotificationId(id);
         notificationRepository.delete(notification);
     }
 
@@ -167,6 +172,27 @@ public class NotificationServiceImpl implements INotificationService {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<LivraisonNotificationResponse> listerLivraisons(Long notificationId, String callerId, boolean estAdmin) {
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new NotificationNotFoundException(notificationId));
+        verifierAccesNotification(notification, callerId, estAdmin);
+        return livraisonRepository.findByNotificationIdOrderByCanalAsc(notificationId)
+                .stream()
+                .map(LivraisonNotificationResponse::from)
+                .toList();
+    }
+
+    @Override
+    public LivraisonNotificationResponse relancerLivraison(
+            Long notificationId, CanalNotification canal, String callerId, boolean estAdmin) {
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new NotificationNotFoundException(notificationId));
+        verifierAccesNotification(notification, callerId, estAdmin);
+        return LivraisonNotificationResponse.from(multiChannelDispatcher.relancerLivraison(notificationId, canal));
+    }
+
     private void verifierAccesNotification(Notification notification, String callerId, boolean estAdmin) {
         if (estAdmin) {
             return;
@@ -175,13 +201,6 @@ public class NotificationServiceImpl implements INotificationService {
                 || !callerId.equalsIgnoreCase(notification.getDestinataireId())) {
             throw new AccessDeniedException("Accès refusé à une notification appartenant à un autre utilisateur.");
         }
-    }
-
-    private StatutEnvoiEmail determinerStatutEmailInitial(CreerNotificationCommand command) {
-        if (!command.notifierParEmailSiConfigure() || "ADMIN".equalsIgnoreCase(command.destinataireId())) {
-            return StatutEnvoiEmail.NON_APPLICABLE;
-        }
-        return StatutEnvoiEmail.NON_CONFIGURE;
     }
 
     private void apresCommit(Runnable action) {

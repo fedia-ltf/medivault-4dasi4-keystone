@@ -26,7 +26,9 @@ import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.event.*;
 import tn.esprit.medivault.notification.messaging.*;
 import tn.esprit.medivault.notification.repository.EvenementConsommeRepository;
+import tn.esprit.medivault.notification.repository.LivraisonNotificationRepository;
 import tn.esprit.medivault.notification.repository.NotificationRepository;
+import tn.esprit.medivault.notification.repository.PreferenceNotificationRepository;
 import tn.esprit.medivault.notification.service.INotificationService;
 
 import java.nio.charset.StandardCharsets;
@@ -68,6 +70,10 @@ class NotificationIntegrationTest {
     @Autowired
     private NotificationRepository notificationRepository;
     @Autowired
+    private LivraisonNotificationRepository livraisonRepository;
+    @Autowired
+    private PreferenceNotificationRepository preferenceRepository;
+    @Autowired
     private EvenementConsommeRepository evenementConsommeRepository;
 
     @MockitoBean
@@ -77,6 +83,8 @@ class NotificationIntegrationTest {
 
     @BeforeEach
     void nettoyer() {
+        livraisonRepository.deleteAll();
+        preferenceRepository.deleteAll();
         notificationRepository.deleteAll();
         evenementConsommeRepository.deleteAll();
         reset(rabbitTemplate, userClient, notificationService);

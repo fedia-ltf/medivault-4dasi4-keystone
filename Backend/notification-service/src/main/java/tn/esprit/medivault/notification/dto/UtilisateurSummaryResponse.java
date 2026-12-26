@@ -8,12 +8,25 @@ public record UtilisateurSummaryResponse(
         String nom,
         String prenom,
         String email,
+        String telephone,
         String role,
         boolean actif,
         String nomEtablissement
 ) {
 
     public UtilisateurSummaryResponse(String id, String nom, String prenom, String email, String role, boolean actif) {
-        this(id, nom, prenom, email, role, actif, null);
+        this(id, nom, prenom, email, null, role, actif, null);
+    }
+
+    public UtilisateurSummaryResponse(
+            String id, String nom, String prenom, String email, String role, boolean actif, String nomEtablissement) {
+        this(id, nom, prenom, email, null, role, actif, nomEtablissement);
+    }
+
+    public String nomComplet() {
+        String p = prenom == null ? "" : prenom.trim();
+        String n = nom == null ? "" : nom.trim();
+        String full = (p + " " + n).trim();
+        return full.isEmpty() ? id : full;
     }
 }

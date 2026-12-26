@@ -9,7 +9,6 @@ import tn.esprit.medivault.soindomicile.exceptions.*;
 import tn.esprit.medivault.soindomicile.clients.MedicamentClient;
 import tn.esprit.medivault.soindomicile.clients.OrdonnanceClient;
 import tn.esprit.medivault.soindomicile.messaging.SoinEventPublisher;
-import tn.esprit.medivault.soindomicile.notifications.WhatsAppNotifier;
 import tn.esprit.medivault.soindomicile.repositories.InfirmierRepository;
 import tn.esprit.medivault.soindomicile.repositories.VisiteRepository;
 import tn.esprit.medivault.soindomicile.specifications.VisiteSpecifications;
@@ -32,7 +31,6 @@ public class VisiteServiceImpl implements IVisiteService {
     private final OrdonnanceClient ordonnanceClient;               // code de l'ordonnance pour la vente
     private final SoinEventPublisher publisher;                    // étape 9
     private final InfirmierRepository infirmierRepo;
-    private final WhatsAppNotifier whatsApp;
     private final FicheSoinService fiches;                         // fiche de soin PDF
 
     @Override
@@ -134,9 +132,7 @@ public class VisiteServiceImpl implements IVisiteService {
         v.setInfirmierTelephone(inf.getTelephone());
         v.setStatut(StatutVisite.ACCEPTEE);
         Visite saved = repo.save(v);
-        // L'infirmier est prévenu sur WhatsApp ; un échec d'envoi n'annule pas l'affectation
-        saved.setWhatsappEnvoye(whatsApp.envoyer(saved));
-        // Le patient (et le médecin du suivi) reçoivent une notification dans leur espace
+        // Toutes les notifications (patient, médecin et WhatsApp + PDF vers l'infirmier) sont gérées par notification-service
         publisher.publierInfirmierAffecte(new InfirmierAffecteEvent(saved.getId(), saved.getPatientId(),
                 saved.getPlan() != null ? saved.getPlan().getMedecinId() : null, saved.getPharmacieId(),
                 saved.getTypeSoin() != null ? saved.getTypeSoin().name() : null, saved.getDate(), saved.getAdresse(),
@@ -148,16 +144,6 @@ public class VisiteServiceImpl implements IVisiteService {
     @Transactional(readOnly = true)
     public byte[] fichePdf(Long id) {
         return fiches.pdf(getById(id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public WhatsAppMessage messageWhatsApp(Long id) {
-        Visite v = getById(id);
-        if (v.getInfirmierTelephone() == null || v.getInfirmierTelephone().isBlank()) {
-            throw new RegleMetierException("Aucun infirmier avec un numéro de téléphone n'est affecté à cette visite");
-        }
-        return new WhatsAppMessage(v.getInfirmierTelephone(), whatsApp.message(v), whatsApp.lien(v), whatsApp.estConfigure());
     }
 
     @Override

@@ -14,6 +14,36 @@ export type PrioriteNotification = 'NORMALE' | 'HAUTE' | 'CRITIQUE';
 
 export type StatutEnvoiEmail = 'NON_CONFIGURE' | 'ENVOYE' | 'ECHEC' | 'NON_APPLICABLE';
 
+export type CanalNotification = 'WEB' | 'EMAIL' | 'WHATSAPP';
+
+export type StatutLivraison = 'PENDING' | 'SENT' | 'FAILED' | 'DISABLED' | 'NON_APPLICABLE';
+
+export interface LivraisonNotificationDto {
+  id: number;
+  notificationId: number;
+  canal: CanalNotification;
+  destinataireCible: string | null;
+  statut: StatutLivraison;
+  fournisseur: string | null;
+  tentatives: number;
+  maxTentatives: number;
+  prochaineTentative: string | null;
+  dateDerniereTentative: string | null;
+  dateEnvoi: string | null;
+  derniereErreur: string | null;
+}
+
+export interface PreferenceNotificationDto {
+  id: number | null;
+  utilisateurId: string;
+  typeEvenement: string;
+  webActif: boolean;
+  emailActif: boolean;
+  whatsappActif: boolean;
+  consentementWhatsapp: boolean;
+  dateMiseAJour: string | null;
+}
+
 export interface NotificationDto {
   id: number;
   destinataireId: string;
@@ -31,6 +61,9 @@ export interface NotificationDto {
   referenceId: string | null;
   eventId: string | null;
   statutEmail: StatutEnvoiEmail;
+  statutWeb?: StatutLivraison;
+  statutEmailCanal?: StatutLivraison;
+  statutWhatsapp?: StatutLivraison;
 }
 
 export interface NotificationStatsDto {

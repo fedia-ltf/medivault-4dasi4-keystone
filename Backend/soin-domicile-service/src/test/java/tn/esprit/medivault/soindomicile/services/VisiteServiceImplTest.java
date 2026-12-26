@@ -13,7 +13,6 @@ import tn.esprit.medivault.soindomicile.entities.*;
 import tn.esprit.medivault.soindomicile.exceptions.AccesRefuseException;
 import tn.esprit.medivault.soindomicile.exceptions.RegleMetierException;
 import tn.esprit.medivault.soindomicile.messaging.SoinEventPublisher;
-import tn.esprit.medivault.soindomicile.notifications.WhatsAppNotifier;
 import tn.esprit.medivault.soindomicile.repositories.InfirmierRepository;
 import tn.esprit.medivault.soindomicile.repositories.VisiteRepository;
 
@@ -42,7 +41,6 @@ class VisiteServiceImplTest {
     @Mock private OrdonnanceClient ordonnanceClient;
     @Mock private SoinEventPublisher publisher;
     @Mock private InfirmierRepository infirmierRepo;
-    @Mock private WhatsAppNotifier whatsApp;
 
     @InjectMocks private VisiteServiceImpl service;
 
@@ -163,8 +161,7 @@ class VisiteServiceImplTest {
         assertThat(acceptee.getStatut()).isEqualTo(StatutVisite.ACCEPTEE);
         assertThat(acceptee.getInfirmierNom()).isEqualTo("Sonia Ben Ali");
         assertThat(acceptee.getPharmacienId()).isEqualTo(PHARMACIEN);
-        verify(whatsApp).envoyer(acceptee);
-        // le patient est prévenu dans son espace
+        // le patient, le médecin et l'infirmier sont prévenus via notification-service (RabbitMQ)
         ArgumentCaptor<InfirmierAffecteEvent> affectation = ArgumentCaptor.forClass(InfirmierAffecteEvent.class);
         verify(publisher).publierInfirmierAffecte(affectation.capture());
         assertThat(affectation.getValue().patientId()).isEqualTo(PATIENT);

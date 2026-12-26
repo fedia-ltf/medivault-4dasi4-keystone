@@ -57,8 +57,7 @@ public class VisiteController {
     @GetMapping("/{id}")
     public Visite getById(@PathVariable Long id) { return service.getById(id); }
 
-    /** Message WhatsApp pour l'infirmier affecté : texte + lien wa.me pré-rempli. */
-    /** Fiche de soin PDF : la même que celle envoyée à l'infirmier sur WhatsApp. */
+    /** Fiche de soin PDF (utilisée par notification-service pour les envois WhatsApp centralisés). */
     @GetMapping(value = "/{id}/fiche", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> fiche(@PathVariable Long id) {
         return ResponseEntity.ok()
@@ -66,9 +65,6 @@ public class VisiteController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(service.fichePdf(id));
     }
-
-    @GetMapping("/{id}/whatsapp")
-    public WhatsAppMessage whatsapp(@PathVariable Long id) { return service.messageWhatsApp(id); }
 
     @PutMapping("/{id}")
     public Visite modifier(@PathVariable Long id, @Valid @RequestBody VisiteUpdateRequest r) {

@@ -5,6 +5,7 @@ import lombok.*;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.enums.StatutEnvoiEmail;
+import tn.esprit.medivault.notification.enums.StatutLivraison;
 
 import java.time.LocalDateTime;
 
@@ -85,6 +86,21 @@ public class Notification {
     @Builder.Default
     private StatutEnvoiEmail statutEmail = StatutEnvoiEmail.NON_APPLICABLE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "statut_web", nullable = false, length = 20)
+    @Builder.Default
+    private StatutLivraison statutWeb = StatutLivraison.PENDING;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "statut_email_canal", nullable = false, length = 20)
+    @Builder.Default
+    private StatutLivraison statutEmailCanal = StatutLivraison.NON_APPLICABLE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "statut_whatsapp", nullable = false, length = 20)
+    @Builder.Default
+    private StatutLivraison statutWhatsapp = StatutLivraison.NON_APPLICABLE;
+
     @PrePersist
     void prePersist() {
         if (dateCreation == null) {
@@ -95,6 +111,15 @@ public class Notification {
         }
         if (statutEmail == null) {
             statutEmail = StatutEnvoiEmail.NON_APPLICABLE;
+        }
+        if (statutWeb == null) {
+            statutWeb = StatutLivraison.PENDING;
+        }
+        if (statutEmailCanal == null) {
+            statutEmailCanal = StatutLivraison.NON_APPLICABLE;
+        }
+        if (statutWhatsapp == null) {
+            statutWhatsapp = StatutLivraison.NON_APPLICABLE;
         }
     }
 }

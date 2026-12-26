@@ -63,9 +63,6 @@ class SmartAvailabilityIntegrationTest {
     private PropositionAttenteRepository propositionAttenteRepository;
 
     @Autowired
-    private NotificationAttenteRepository notificationAttenteRepository;
-
-    @Autowired
     private EvenementConsommeRepository evenementConsommeRepository;
 
     @Autowired
@@ -83,7 +80,6 @@ class SmartAvailabilityIntegrationTest {
     @BeforeEach
     void nettoyer() {
         evenementConsommeRepository.deleteAll();
-        notificationAttenteRepository.deleteAll();
         propositionAttenteRepository.deleteAll();
         demandeAttenteRepository.deleteAll();
         rendezVousRepository.deleteAll();
@@ -422,11 +418,6 @@ class SmartAvailabilityIntegrationTest {
                         .motif("Urgence")
                         .build(),
                 "medecin-sami", "MEDECIN");
-
-        List<NotificationAttenteResponse> notifs = waitlistService.getNotificationsPatient("patient-ahmed");
-        assertThat(notifs).hasSize(1);
-        assertThat(notifs.get(0).getType()).isEqualTo("REPROGRAMMATION");
-        assertThat(notifs.get(0).getMessage()).contains("reprogrammé");
 
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq("medivault.events"), eq("indisponibilite.creee"), any(Object.class));
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq("medivault.events"), eq("rendezvous.a-reprogrammer"), any(Object.class));

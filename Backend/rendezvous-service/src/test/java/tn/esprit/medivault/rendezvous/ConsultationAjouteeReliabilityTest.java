@@ -74,9 +74,6 @@ class ConsultationAjouteeReliabilityTest {
     private PropositionAttenteRepository propositionAttenteRepository;
 
     @Autowired
-    private NotificationAttenteRepository notificationAttenteRepository;
-
-    @Autowired
     private IndisponibiliteRepository indisponibiliteRepository;
 
     @MockitoBean
@@ -91,7 +88,6 @@ class ConsultationAjouteeReliabilityTest {
     @BeforeEach
     void nettoyer() {
         evenementConsommeRepository.deleteAll();
-        notificationAttenteRepository.deleteAll();
         propositionAttenteRepository.deleteAll();
         demandeAttenteRepository.deleteAll();
         rendezVousRepository.deleteAll();

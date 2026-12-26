@@ -8,7 +8,6 @@ import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
 import { CATEGORIES_META, NotificationDto } from '../../core/notification.model';
 import { LayoutService } from '../layout.service';
-import { WaitlistService } from '../../features/rendez-vous/services/waitlist.service';
 
 // En-tête commun : titre de la page, recherche, heure, notifications centralisées (tous rôles), profil
 @Component({
@@ -22,7 +21,6 @@ export class Topbar {
   protected auth = inject(AuthService);
   protected layout = inject(LayoutService);
   protected notifService = inject(NotificationService);
-  private waitlist = inject(WaitlistService);
   private router = inject(Router);
 
   protected notifOuvert = signal(false);
@@ -73,15 +71,9 @@ export class Topbar {
       if (u?.id) {
         const userId = u.id;
         this.notifService.chargerTout(userId).subscribe({ error: () => void 0 });
-        this.notifService.demarrerFlux(userId, (notif: NotificationDto) => {
-          // Maintient aussi le badge Option B Smart Waitlist à jour pendant la migration progressive
-          if (u.role === 'PATIENT' && notif.categorie === 'WAITLIST') {
-            this.waitlist.chargerNotifications(userId).subscribe({ error: () => void 0 });
-          }
-        });
+        this.notifService.demarrerFlux(userId);
       } else {
         this.notifService.reinitialiser();
-        this.waitlist.arreterFlux();
       }
     });
 

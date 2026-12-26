@@ -6,17 +6,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.esprit.medivault.rendezvous.dto.CreneauIndisponibleResponse;
 import tn.esprit.medivault.rendezvous.dto.DemandeAttenteRequest;
 import tn.esprit.medivault.rendezvous.dto.DemandeAttenteResponse;
-import tn.esprit.medivault.rendezvous.dto.NotificationAttenteResponse;
 import tn.esprit.medivault.rendezvous.dto.RendezVousResponse;
-import tn.esprit.medivault.rendezvous.messaging.WaitlistNotificationStreamService;
 import tn.esprit.medivault.rendezvous.service.IWaitlistService;
 
 import java.time.LocalDate;
@@ -29,7 +25,6 @@ import java.util.List;
 public class WaitlistController {
 
     private final IWaitlistService waitlistService;
-    private final WaitlistNotificationStreamService notificationStreamService;
 
     @GetMapping("/indisponibles")
     @Operation(summary = "Lister uniquement les créneaux de 30 min non disponibles (les créneaux déjà libres sont exclus)")
@@ -139,43 +134,5 @@ public class WaitlistController {
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
 
         return ResponseEntity.ok(waitlistService.refuserProposition(id, userId, userRole));
-    }
-
-    @GetMapping("/notifications/patient/{patientId}")
-    @Operation(summary = "Consulter les notifications Smart Waitlist d'un patient")
-    public ResponseEntity<List<NotificationAttenteResponse>> getNotifications(
-            @PathVariable("patientId") String patientId,
-            @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-
-        if (userId != null && "PATIENT".equalsIgnoreCase(userRole) && !userId.equalsIgnoreCase(patientId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
-        }
-        return ResponseEntity.ok(waitlistService.getNotificationsPatient(patientId));
-    }
-
-    @PatchMapping("/notifications/{id}/lue")
-    @Operation(summary = "Marquer une notification comme lue")
-    public ResponseEntity<NotificationAttenteResponse> marquerLue(
-            @PathVariable("id") Long id,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-
-        if (userId == null || userId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "En-tête X-User-Id requis");
-        }
-        return ResponseEntity.ok(waitlistService.marquerNotificationLue(id, userId));
-    }
-
-    @GetMapping(value = "/stream/{patientId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @Operation(summary = "Flux SSE temps réel des propositions Smart Waitlist pour un patient")
-    public SseEmitter streamNotifications(
-            @PathVariable("patientId") String patientId,
-            @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-
-        if (userId != null && "PATIENT".equalsIgnoreCase(userRole) && !userId.equalsIgnoreCase(patientId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
-        }
-        return notificationStreamService.abonner(patientId);
     }
 }

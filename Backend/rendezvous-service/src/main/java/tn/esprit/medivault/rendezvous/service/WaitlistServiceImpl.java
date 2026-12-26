@@ -14,7 +14,6 @@ import tn.esprit.medivault.rendezvous.client.UserClient;
 import tn.esprit.medivault.rendezvous.dto.*;
 import tn.esprit.medivault.rendezvous.entity.Creneau;
 import tn.esprit.medivault.rendezvous.entity.DemandeAttente;
-import tn.esprit.medivault.rendezvous.entity.NotificationAttente;
 import tn.esprit.medivault.rendezvous.entity.PropositionAttente;
 import tn.esprit.medivault.rendezvous.entity.RendezVous;
 import tn.esprit.medivault.rendezvous.enums.PreferenceMoment;
@@ -23,7 +22,6 @@ import tn.esprit.medivault.rendezvous.enums.StatutRdv;
 import tn.esprit.medivault.rendezvous.enums.TypeProfessionnel;
 import tn.esprit.medivault.rendezvous.event.*;
 import tn.esprit.medivault.rendezvous.messaging.RendezvousEventPublisher;
-import tn.esprit.medivault.rendezvous.messaging.WaitlistNotificationStreamService;
 import tn.esprit.medivault.rendezvous.repository.*;
 
 import java.time.DayOfWeek;
@@ -50,15 +48,12 @@ public class WaitlistServiceImpl implements IWaitlistService {
 
     private final DemandeAttenteRepository demandeAttenteRepository;
     private final PropositionAttenteRepository propositionAttenteRepository;
-    private final NotificationAttenteRepository notificationAttenteRepository;
     private final CreneauRepository creneauRepository;
     private final RendezVousRepository rendezVousRepository;
     private final IndisponibiliteRepository indisponibiliteRepository;
     private final UserClient userClient;
     private final AnalyseClient analyseClient;
     private final RendezvousEventPublisher eventPublisher;
-    private final WaitlistNotificationStreamService notificationStreamService;
-
     @Value("${medivault.waitlist.proposal-expiration-minutes:15}")
     private long proposalExpirationMinutes = 15;
 
@@ -303,19 +298,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
         demande.setDateExpirationProposition(null);
         demandeAttenteRepository.save(demande);
 
-        enregistrerEtDiffuserNotification(
-                demande.getPatientId(),
-                demande.getId(),
-                proposition.getId(),
-                creneau.getId(),
-                "CONFIRMATION",
-                "Rendez-vous confirmé",
-                String.format("Votre rendez-vous du %s à %s est confirmé.",
-                        creneau.getDateDebut().format(FORMAT_DATE_FR),
-                        creneau.getDateDebut().format(FORMAT_HEURE_FR)),
-                null
-        );
-
         eventPublisher.publierRendezVousConfirme(new RendezVousConfirmeEvent(
                 savedRdv.getId(),
                 savedRdv.getPatientId(),
@@ -456,17 +438,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
                     proposalExpirationMinutes
             );
 
-            enregistrerEtDiffuserNotification(
-                    demandeVerrouillee.getPatientId(),
-                    demandeVerrouillee.getId(),
-                    prop.getId(),
-                    creneau.getId(),
-                    "PROPOSITION",
-                    "Nouveau créneau disponible !",
-                    message,
-                    expiration
-            );
-
             eventPublisher.publierWaitlistProposed(new WaitlistSlotProposedEvent(
                     demandeVerrouillee.getId(),
                     prop.getId(),
@@ -538,19 +509,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
                 creneauRepository.saveAndFlush(creneau);
             }
 
-            enregistrerEtDiffuserNotification(
-                    prop.getPatientId(),
-                    prop.getDemandeAttente().getId(),
-                    prop.getId(),
-                    prop.getCreneauId(),
-                    "EXPIRATION",
-                    "Proposition expirée",
-                    String.format("La proposition pour le %s à %s a expiré faute de réponse.",
-                            prop.getDateDebutCreneau().format(FORMAT_DATE_FR),
-                            prop.getDateDebutCreneau().format(FORMAT_HEURE_FR)),
-                    null
-            );
-
             eventPublisher.publierWaitlistExpired(new WaitlistSlotExpiredEvent(
                     prop.getDemandeAttente().getId(),
                     prop.getId(),
@@ -587,24 +545,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
                 demandeAttenteRepository.save(demande);
             }
         });
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<NotificationAttenteResponse> getNotificationsPatient(String patientId) {
-        return notificationAttenteRepository.findByPatientIdOrderByDateCreationDescIdDesc(patientId)
-                .stream()
-                .map(this::mapNotificationToResponse)
-                .toList();
-    }
-
-    @Override
-    @Transactional
-    public NotificationAttenteResponse marquerNotificationLue(Long notificationId, String patientId) {
-        NotificationAttente notif = notificationAttenteRepository.findByIdAndPatientId(notificationId, patientId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification introuvable"));
-        notif.setLue(true);
-        return mapNotificationToResponse(notificationAttenteRepository.save(notif));
     }
 
     @Override
@@ -917,36 +857,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
         }
     }
 
-    private void enregistrerEtDiffuserNotification(
-            String patientId, Long demandeId, Long propId, Long creneauId,
-            String type, String titre, String message, LocalDateTime dateExpiration) {
-
-        NotificationAttente notif = notificationAttenteRepository.save(NotificationAttente.builder()
-                .patientId(patientId)
-                .demandeAttenteId(demandeId)
-                .propositionId(propId)
-                .creneauId(creneauId)
-                .type(type)
-                .titre(titre)
-                .message(message)
-                .dateCreation(LocalDateTime.now())
-                .dateExpiration(dateExpiration)
-                .lue(false)
-                .build());
-
-        NotificationAttenteResponse dto = mapNotificationToResponse(notif);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    notificationStreamService.diffuser(dto);
-                }
-            });
-        } else {
-            notificationStreamService.diffuser(dto);
-        }
-    }
-
     private DemandeAttenteResponse mapToResponse(DemandeAttente d) {
         List<PropositionAttenteResponse> props = propositionAttenteRepository
                 .findByDemandeAttenteIdOrderByDatePropositionDescIdDesc(d.getId())
@@ -997,22 +907,6 @@ public class WaitlistServiceImpl implements IWaitlistService {
                 .dateExpiration(p.getDateExpiration())
                 .dateReponse(p.getDateReponse())
                 .statut(p.getStatut())
-                .build();
-    }
-
-    private NotificationAttenteResponse mapNotificationToResponse(NotificationAttente n) {
-        return NotificationAttenteResponse.builder()
-                .id(n.getId())
-                .patientId(n.getPatientId())
-                .demandeAttenteId(n.getDemandeAttenteId())
-                .propositionId(n.getPropositionId())
-                .creneauId(n.getCreneauId())
-                .type(n.getType())
-                .titre(n.getTitre())
-                .message(n.getMessage())
-                .dateCreation(n.getDateCreation())
-                .dateExpiration(n.getDateExpiration())
-                .lue(n.isLue())
                 .build();
     }
 

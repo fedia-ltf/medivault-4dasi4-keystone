@@ -10,7 +10,6 @@ import tn.esprit.medivault.rendezvous.client.AnalyseClient;
 import tn.esprit.medivault.rendezvous.client.UserClient;
 import tn.esprit.medivault.rendezvous.dto.*;
 import tn.esprit.medivault.rendezvous.entity.Creneau;
-import tn.esprit.medivault.rendezvous.entity.NotificationAttente;
 import tn.esprit.medivault.rendezvous.entity.RendezVous;
 import tn.esprit.medivault.rendezvous.enums.StatutRdv;
 import tn.esprit.medivault.rendezvous.enums.TypeProfessionnel;
@@ -21,7 +20,6 @@ import tn.esprit.medivault.rendezvous.event.RendezVousReprogrammeEvent;
 import tn.esprit.medivault.rendezvous.messaging.RendezvousEventPublisher;
 import tn.esprit.medivault.rendezvous.repository.CreneauRepository;
 import tn.esprit.medivault.rendezvous.repository.IndisponibiliteRepository;
-import tn.esprit.medivault.rendezvous.repository.NotificationAttenteRepository;
 import tn.esprit.medivault.rendezvous.repository.RendezVousRepository;
 
 import java.time.DayOfWeek;
@@ -43,7 +41,6 @@ public class RendezvousServiceImpl implements IRendezvousService {
     private final CreneauRepository creneauRepository;
     private final RendezVousRepository rendezVousRepository;
     private final IndisponibiliteRepository indisponibiliteRepository;
-    private final NotificationAttenteRepository notificationAttenteRepository;
     private final UserClient userClient;
     private final AnalyseClient analyseClient;
     private final RendezvousEventPublisher eventPublisher;
@@ -117,11 +114,14 @@ public class RendezvousServiceImpl implements IRendezvousService {
             creneaux = creneauRepository.findByProfessionnelId(professionnelId);
         }
 
+        LocalDateTime maintenant = LocalDateTime.now();
         return creneaux.stream()
                 .filter(Creneau::estLibre)
+                .filter(c -> c.getDateDebut().isAfter(maintenant))
                 .filter(c -> !estPendantPauseDejeuner(c.getDateDebut(), c.getDateFin()))
                 .filter(c -> !indisponibiliteRepository.existsChevauchementActif(
                         c.getProfessionnelId(), c.getDateDebut(), c.getDateFin(), null))
+                .sorted(java.util.Comparator.comparing(Creneau::getDateDebut))
                 .map(this::mapToCreneauResponse)
                 .collect(Collectors.toList());
     }
@@ -140,6 +140,11 @@ public class RendezvousServiceImpl implements IRendezvousService {
     public RendezVousResponse prendreRendezVous(RendezVousRequest request) {
         Creneau creneau = creneauRepository.findByIdForUpdate(request.getCreneauId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Créneau introuvable"));
+
+        if (!creneau.getDateDebut().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Impossible de réserver un créneau déjà passé");
+        }
 
         if (estPendantPauseDejeuner(creneau.getDateDebut(), creneau.getDateFin())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -490,18 +495,6 @@ public class RendezvousServiceImpl implements IRendezvousService {
         rdvInitial.setDateReprogrammation(maintenant);
         rendezVousRepository.saveAndFlush(rdvInitial);
 
-        notificationAttenteRepository.save(NotificationAttente.builder()
-                .patientId(savedNouveau.getPatientId())
-                .demandeAttenteId(0L)
-                .creneauId(nouveauCreneau.getId())
-                .type("CONFIRMATION")
-                .titre("Rendez-vous reprogrammé")
-                .message(String.format("Votre rendez-vous #%d a été reprogrammé sur le créneau #%d (%s).",
-                        rdvInitial.getId(), nouveauCreneau.getId(), nouveauCreneau.getDateDebut()))
-                .dateCreation(maintenant)
-                .lue(false)
-                .build());
-
         eventPublisher.publierRendezVousConfirme(new RendezVousConfirmeEvent(
                 savedNouveau.getId(),
                 savedNouveau.getPatientId(),
@@ -546,17 +539,6 @@ public class RendezvousServiceImpl implements IRendezvousService {
         RendezVous saved = rendezVousRepository.saveAndFlush(rdv);
 
         Creneau creneau = saved.getCreneau();
-        notificationAttenteRepository.save(NotificationAttente.builder()
-                .patientId(rdv.getPatientId())
-                .demandeAttenteId(0L)
-                .creneauId(creneau != null ? creneau.getId() : null)
-                .type("REPROGRAMMATION")
-                .titre("Propositions alternatives refusées")
-                .message(String.format("Vous avez décliné les créneaux alternatifs pour le rendez-vous #%d. Le rendez-vous reste conservé en attente de reprogrammation ou d'annulation explicite.",
-                        rdv.getId()))
-                .dateCreation(LocalDateTime.now())
-                .lue(false)
-                .build());
 
         eventPublisher.publierRendezVousReprogrammationRefusee(new RendezVousReprogrammationRefuseeEvent(
                 saved.getId(),

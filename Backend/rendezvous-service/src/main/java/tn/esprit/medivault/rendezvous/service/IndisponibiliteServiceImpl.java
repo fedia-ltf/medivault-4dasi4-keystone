@@ -5,16 +5,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.medivault.rendezvous.dto.IndisponibiliteRequest;
 import tn.esprit.medivault.rendezvous.dto.IndisponibiliteResponse;
-import tn.esprit.medivault.rendezvous.dto.NotificationAttenteResponse;
 import tn.esprit.medivault.rendezvous.dto.RendezVousResponse;
 import tn.esprit.medivault.rendezvous.entity.Creneau;
 import tn.esprit.medivault.rendezvous.entity.Indisponibilite;
-import tn.esprit.medivault.rendezvous.entity.NotificationAttente;
 import tn.esprit.medivault.rendezvous.entity.RendezVous;
 import tn.esprit.medivault.rendezvous.enums.StatutDemandeAttente;
 import tn.esprit.medivault.rendezvous.enums.StatutIndisponibilite;
@@ -23,8 +19,8 @@ import tn.esprit.medivault.rendezvous.enums.TypeProfessionnel;
 import tn.esprit.medivault.rendezvous.event.IndisponibiliteAnnuleeEvent;
 import tn.esprit.medivault.rendezvous.event.IndisponibiliteCreeeEvent;
 import tn.esprit.medivault.rendezvous.event.RendezVousAReprogrammerEvent;
+import tn.esprit.medivault.rendezvous.event.WaitlistSlotExpiredEvent;
 import tn.esprit.medivault.rendezvous.messaging.RendezvousEventPublisher;
-import tn.esprit.medivault.rendezvous.messaging.WaitlistNotificationStreamService;
 import tn.esprit.medivault.rendezvous.repository.*;
 
 import java.time.LocalDateTime;
@@ -46,9 +42,7 @@ public class IndisponibiliteServiceImpl implements IIndisponibiliteService {
     private final RendezVousRepository rendezVousRepository;
     private final DemandeAttenteRepository demandeAttenteRepository;
     private final PropositionAttenteRepository propositionAttenteRepository;
-    private final NotificationAttenteRepository notificationAttenteRepository;
     private final RendezvousEventPublisher eventPublisher;
-    private final WaitlistNotificationStreamService notificationStreamService;
     private final IWaitlistService waitlistService;
 
     @Override
@@ -316,15 +310,9 @@ public class IndisponibiliteServiceImpl implements IIndisponibiliteService {
                             d.setPropositionActiveId(null);
                             d.setDateExpirationProposition(null);
                             demandeAttenteRepository.saveAndFlush(d);
-                            enregistrerEtDiffuserNotification(
-                                    d.getPatientId(), d.getId(), propId, c.getId(),
-                                    "ANNULATION",
-                                    "Proposition annulée (indisponibilité)",
-                                    String.format("Le créneau du %s à %s n'est plus disponible (%s). Votre demande reste EN_ATTENTE.",
-                                            c.getDateDebut().format(FORMAT_DATE_FR),
-                                            c.getDateDebut().format(FORMAT_HEURE_FR),
-                                            indispo.getMotif())
-                            );
+                            eventPublisher.publierWaitlistExpired(new WaitlistSlotExpiredEvent(
+                                    d.getId(), propId, c.getId(), d.getPatientId(),
+                                    indispo.getProfessionnelId(), LocalDateTime.now()));
                         }
                     });
                 }
@@ -347,13 +335,6 @@ public class IndisponibiliteServiceImpl implements IIndisponibiliteService {
                         indispo.getMotif()
                 );
 
-                enregistrerEtDiffuserNotification(
-                        rdv.getPatientId(), 0L, null, c.getId(),
-                        "REPROGRAMMATION",
-                        "Rendez-vous à reprogrammer",
-                        msg
-                );
-
                 eventPublisher.publierRendezVousAReprogrammer(new RendezVousAReprogrammerEvent(
                         rdv.getId(),
                         indispo.getId(),
@@ -369,48 +350,6 @@ public class IndisponibiliteServiceImpl implements IIndisponibiliteService {
             creneauRepository.saveAndFlush(c);
         }
         return impactes;
-    }
-
-    private void enregistrerEtDiffuserNotification(
-            String patientId, Long demandeId, Long propId, Long creneauId,
-            String type, String titre, String message) {
-
-        NotificationAttente notif = notificationAttenteRepository.save(NotificationAttente.builder()
-                .patientId(patientId)
-                .demandeAttenteId(demandeId != null ? demandeId : 0L)
-                .propositionId(propId)
-                .creneauId(creneauId)
-                .type(type)
-                .titre(titre)
-                .message(message)
-                .dateCreation(LocalDateTime.now())
-                .lue(false)
-                .build());
-
-        NotificationAttenteResponse dto = NotificationAttenteResponse.builder()
-                .id(notif.getId())
-                .patientId(notif.getPatientId())
-                .demandeAttenteId(notif.getDemandeAttenteId())
-                .propositionId(notif.getPropositionId())
-                .creneauId(notif.getCreneauId())
-                .type(notif.getType())
-                .titre(notif.getTitre())
-                .message(notif.getMessage())
-                .dateCreation(notif.getDateCreation())
-                .dateExpiration(notif.getDateExpiration())
-                .lue(notif.isLue())
-                .build();
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    notificationStreamService.diffuser(dto);
-                }
-            });
-        } else {
-            notificationStreamService.diffuser(dto);
-        }
     }
 
     private void verifierAutorisationProfessionnel(String professionnelId, String actorId, String actorRole) {

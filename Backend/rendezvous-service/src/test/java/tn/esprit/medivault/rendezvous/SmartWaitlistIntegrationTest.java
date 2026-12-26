@@ -65,9 +65,6 @@ class SmartWaitlistIntegrationTest {
     private PropositionAttenteRepository propositionAttenteRepository;
 
     @Autowired
-    private NotificationAttenteRepository notificationAttenteRepository;
-
-    @Autowired
     private IndisponibiliteRepository indisponibiliteRepository;
 
     @MockitoBean
@@ -81,7 +78,6 @@ class SmartWaitlistIntegrationTest {
 
     @BeforeEach
     void nettoyerBase() {
-        notificationAttenteRepository.deleteAll();
         propositionAttenteRepository.deleteAll();
         demandeAttenteRepository.deleteAll();
         rendezVousRepository.deleteAll();
@@ -168,7 +164,6 @@ class SmartWaitlistIntegrationTest {
 
         // Le créneau est temporairement bloqué (non réservable par quelqu'un d'autre)
         assertThat(creneauRepository.findById(creneau.getId()).orElseThrow().estLibre()).isFalse();
-        assertThat(waitlistService.getNotificationsPatient("patient-ahmed")).isNotEmpty();
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq("medivault.events"), eq("waitlist.proposed"), any(Object.class));
     }
 

@@ -7,8 +7,8 @@ import { AuthService } from '../../../core/auth.service';
 import { AnalyseService } from '../../analyses/services/analyse.service';
 import { Analyse } from '../../analyses/models/analyse.model';
 import { WaitlistPatientComponent } from './waitlist-patient';
-import { WaitlistService } from '../services/waitlist.service';
 import { IndisponibiliteService } from '../services/indisponibilite.service';
+import { NotificationService } from '../../../core/notification.service';
 
 interface PraticienOption {
   id: string;
@@ -66,8 +66,8 @@ interface PraticienOption {
             (click)="modeReservation.set('waitlist')"
             class="rounded-full px-5 py-2 transition-all duration-300 flex items-center justify-center gap-2 {{ modeReservation() === 'waitlist' ? 'bg-[linear-gradient(120deg,#12306b,#2957cc_60%,#4f86f7)] text-white shadow' : 'text-ink-500 hover:text-ink-900' }}">
             <span>Option B · Ma liste d’attente</span>
-            @if (waitlist.nonLues() > 0) {
-              <span class="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-ink-950">{{ waitlist.nonLues() }}</span>
+            @if (waitlistNonLues() > 0) {
+              <span class="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-ink-950">{{ waitlistNonLues() }}</span>
             }
           </button>
         </div>
@@ -377,7 +377,10 @@ interface PraticienOption {
 export class EspacePatientComponent {
   protected auth = inject(AuthService);
   protected api = inject(RendezvousService);
-  protected waitlist = inject(WaitlistService);
+  protected notifService = inject(NotificationService);
+  protected waitlistNonLues = computed(() =>
+    this.notifService.notifications().filter(n => n.categorie === 'WAITLIST' && !n.lue).length
+  );
   private indispoApi = inject(IndisponibiliteService);
 
   protected modeReservation = signal<'classique' | 'waitlist'>('classique');

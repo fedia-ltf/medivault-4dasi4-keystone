@@ -49,7 +49,22 @@ spring:
           multiplier: 2.0
           max-interval: 5000
 
-  # Appel synchrone OpenFeign vers user-service (résolution e-mail / nom) + résilience
+  # Envoi e-mail : API HTTP (Brevo / Resend) prioritaire, puis SMTP (Mailpit en local / SMTP réel) en secours
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 10000
+
+  # Appel synchrone OpenFeign vers user-service (résolution e-mail / téléphone / nom) + résilience
   cloud:
     openfeign:
       circuitbreaker:
@@ -87,13 +102,40 @@ medivault:
     enabled: false
     jwk-set-uri: http://localhost:8180/realms/medivault/protocol/openid-connect/certs
 
-  # Envoi e-mail optionnel via API HTTP (Brevo / Resend), inactif si variables absentes
+  # Envoi e-mail : Brevo/Resend en priorité si configurés, sinon SMTP/Mailpit en secours local
   mail:
     api-key: ${BREVO_API_KEY:}
     expediteur-email: ${MAIL_EXPEDITEUR:}
-    expediteur-nom: MediVault
+    expediteur-nom: ${MAIL_EXPEDITEUR_NOM:MediVault}
     provider: ${MAIL_PROVIDER:brevo}
     api-url: ${MAIL_API_URL:}
+    smtp:
+      enabled: ${MAIL_SMTP_ENABLED:false}
+      from: ${MAIL_FROM:MediVault <notifications@medivault.tn>}
+
+  # Envoi WhatsApp centralisé : OpenWA en priorité (texte + PDF), CallMeBot en secours optionnel
+  whatsapp:
+    openwa:
+      url: ${OPENWA_URL:http://localhost:2785}
+      api-key: ${OPENWA_API_KEY:}
+      session: ${OPENWA_SESSION:}
+    callmebot:
+      apikey: ${CALLMEBOT_API_KEY:}
+
+  # Politique multi-canal par défaut (les 3 canaux activés par défaut pour les événements concernés)
+  canaux:
+    web-par-defaut: true
+    email-par-defaut: true
+    whatsapp-par-defaut: true
+    evenements: {}
+
+  # Relances automatiques indépendantes des livraisons en échec transitoire
+  retry:
+    enabled: ${NOTIF_RETRY_ENABLED:true}
+    interval-ms: ${NOTIF_RETRY_INTERVAL_MS:30000}
+    max-attempts: ${NOTIF_RETRY_MAX_ATTEMPTS:3}
+    initial-delay-seconds: ${NOTIF_RETRY_INITIAL_DELAY_SECONDS:60}
+    max-delay-seconds: ${NOTIF_RETRY_MAX_DELAY_SECONDS:900}
 
   rabbitmq:
     exchange: medivault.events
@@ -101,6 +143,7 @@ medivault:
     queues:
       dlq: notification.dlq
       utilisateur-cree: notification.utilisateur-cree
+      reinitialisation-mot-de-passe: notification.reinitialisation-mot-de-passe
       ordonnance-creee: notification.ordonnance-creee
       ordonnance-annulee: notification.ordonnance-annulee
       analyse-affectee: notification.analyse-affectee
@@ -128,6 +171,7 @@ medivault:
     routing-keys:
       dlq: notification.dlq
       utilisateur-cree: utilisateur.cree
+      reinitialisation-mot-de-passe: utilisateur.reinitialisation-mot-de-passe
       ordonnance-creee: ordonnance.creee
       ordonnance-annulee: ordonnance.annulee
       analyse-affectee: analyse.affectee

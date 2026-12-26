@@ -45,6 +45,11 @@ public class RabbitMQConfig {
     @Value("${medivault.rabbitmq.routing-keys.utilisateur-cree}")
     private String rkUtilisateurCree;
 
+    @Value("${medivault.rabbitmq.queues.reinitialisation-mot-de-passe:notification.reinitialisation-mot-de-passe}")
+    private String qResetMdp;
+    @Value("${medivault.rabbitmq.routing-keys.reinitialisation-mot-de-passe:utilisateur.reinitialisation-mot-de-passe}")
+    private String rkResetMdp;
+
     @Value("${medivault.rabbitmq.queues.ordonnance-creee}")
     private String qOrdonnanceCreee;
     @Value("${medivault.rabbitmq.routing-keys.ordonnance-creee}")
@@ -188,6 +193,7 @@ public class RabbitMQConfig {
     public Declarables notificationQueuesAndBindings(TopicExchange medivaultExchange) {
         Map<String, String> queueRouting = Map.ofEntries(
                 Map.entry(qUtilisateurCree, rkUtilisateurCree),
+                Map.entry(qResetMdp, rkResetMdp),
                 Map.entry(qOrdonnanceCreee, rkOrdonnanceCreee),
                 Map.entry(qOrdonnanceAnnulee, rkOrdonnanceAnnulee),
                 Map.entry(qAnalyseAffectee, rkAnalyseAffectee),

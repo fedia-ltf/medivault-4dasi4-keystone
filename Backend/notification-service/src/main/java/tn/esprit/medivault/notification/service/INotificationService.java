@@ -3,8 +3,10 @@ package tn.esprit.medivault.notification.service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import tn.esprit.medivault.notification.dto.CreerNotificationCommand;
+import tn.esprit.medivault.notification.dto.LivraisonNotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationResponse;
 import tn.esprit.medivault.notification.dto.NotificationStatsResponse;
+import tn.esprit.medivault.notification.enums.CanalNotification;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 
 import java.util.List;
@@ -41,4 +43,9 @@ public interface INotificationService {
             CategorieNotification categorie,
             String typeEvenement,
             Boolean lue);
+
+    List<LivraisonNotificationResponse> listerLivraisons(Long notificationId, String callerId, boolean estAdmin);
+
+    LivraisonNotificationResponse relancerLivraison(
+            Long notificationId, CanalNotification canal, String callerId, boolean estAdmin);
 }

@@ -4,14 +4,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.medivault.notification.client.OrdonnanceClient;
+import tn.esprit.medivault.notification.client.SoinClient;
 import tn.esprit.medivault.notification.client.UserClient;
 import tn.esprit.medivault.notification.dto.CreerNotificationCommand;
+import tn.esprit.medivault.notification.dto.NotificationAttachment;
 import tn.esprit.medivault.notification.dto.UtilisateurSummaryResponse;
 import tn.esprit.medivault.notification.enums.CategorieNotification;
 import tn.esprit.medivault.notification.enums.PrioriteNotification;
 import tn.esprit.medivault.notification.event.*;
 import tn.esprit.medivault.notification.service.INotificationService;
 import tn.esprit.medivault.notification.service.IdempotenceService;
+import tn.esprit.medivault.notification.template.PhoneNumberUtils;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -34,6 +38,8 @@ public class NotificationEventProcessor {
     private final IdempotenceService idempotenceService;
     private final INotificationService notificationService;
     private final UserClient userClient;
+    private final OrdonnanceClient ordonnanceClient;
+    private final SoinClient soinClient;
 
     @Transactional
     public void traiterUtilisateurCree(UtilisateurCreeEvent e, String messageId) {
@@ -91,12 +97,14 @@ public class NotificationEventProcessor {
         ));
     }
 
+    @Transactional
     public void traiterOrdonnanceCreee(OrdonnanceCreeeEvent e, String messageId) {
         if (e == null || blank(e.patientId())) {
             return;
         }
         String cle = cleAvecFallback("ORDONNANCE_CREEE", e.ordonnanceId(), messageId,
                 e.patientId() + ":" + e.code() + ":" + e.dateEmission());
+        List<NotificationAttachment> piecesJointes = chargerPdfOrdonnance(e.ordonnanceId(), e.code());
         enregistrerSiNouveau(cle, "OrdonnanceCreee", List.of(
                 new CreerNotificationCommand(
                         e.patientId(),
@@ -112,9 +120,30 @@ public class NotificationEventProcessor {
                         val(e.ordonnanceId()),
                         null,
                         cle,
-                        true
+                        true,
+                        true,
+                        true,
+                        null,
+                        null,
+                        piecesJointes
                 )
         ));
+    }
+
+    private List<NotificationAttachment> chargerPdfOrdonnance(Long ordonnanceId, String code) {
+        if (ordonnanceId == null) {
+            return List.of();
+        }
+        try {
+            byte[] pdf = ordonnanceClient.telechargerPdf(ordonnanceId);
+            if (pdf != null && pdf.length > 0) {
+                String nom = "ordonnance-" + nonBlankOr(code, String.valueOf(ordonnanceId)) + ".pdf";
+                return List.of(new NotificationAttachment(nom, "application/pdf", pdf));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("PDF ordonnance #{} indisponible pour pièce jointe : {}", ordonnanceId, ex.getMessage());
+        }
+        return List.of();
     }
 
     @Transactional
@@ -496,7 +525,50 @@ public class NotificationEventProcessor {
                     false
             ));
         }
+        String telInfirmier = PhoneNumberUtils.normaliserChiffres(e.infirmierTelephone());
+        if (telInfirmier != null) {
+            List<NotificationAttachment> fichePdf = chargerFicheSoin(e.visiteId());
+            String msgInfirmier = "Affectation confirmée (" + pharmacie + ") : " + soin + " le " + quand
+                    + (blank(e.adresse()) ? "." : " — " + e.adresse().trim() + ".")
+                    + " Patient : " + nomPatient(e.patientId()) + ".";
+            cibles.add(new CreerNotificationCommand(
+                    "infirmier:" + telInfirmier,
+                    "INFIRMIER",
+                    CategorieNotification.SOIN_DOMICILE,
+                    "InfirmierAffecte",
+                    "soin-domicile-service",
+                    "Nouveau soin à domicile affecté",
+                    msgInfirmier,
+                    PrioriteNotification.HAUTE,
+                    "VISITE",
+                    val(e.visiteId()),
+                    null,
+                    cle,
+                    false,
+                    true,
+                    false,
+                    null,
+                    e.infirmierTelephone(),
+                    fichePdf
+            ));
+        }
         enregistrerSiNouveau(cle, "InfirmierAffecte", cibles);
+    }
+
+    private List<NotificationAttachment> chargerFicheSoin(Long visiteId) {
+        if (visiteId == null) {
+            return List.of();
+        }
+        try {
+            byte[] pdf = soinClient.telechargerFichePdf(visiteId);
+            if (pdf != null && pdf.length > 0) {
+                return List.of(new NotificationAttachment(
+                        "fiche-soin-" + visiteId + ".pdf", "application/pdf", pdf));
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Fiche PDF visite #{} indisponible : {}", visiteId, ex.getMessage());
+        }
+        return List.of();
     }
 
     private String nomPatient(String patientId) {
@@ -1047,7 +1119,34 @@ public class NotificationEventProcessor {
             return;
         }
         for (CreerNotificationCommand cmd : commandes) {
-            notificationService.creerEtDiffuser(cmd);
+            // Les envois destinés à un infirmier sans compte MediVault restent WHATSAPP uniquement.
+            if ("INFIRMIER".equalsIgnoreCase(cmd.destinataireRole())) {
+                notificationService.creerEtDiffuser(cmd);
+                continue;
+            }
+            // Par défaut, les 3 canaux (WEB, EMAIL, WHATSAPP) sont activés pour les événements métier ;
+            // la politique par événement et les préférences utilisateur décident ensuite des canaux effectifs.
+            CreerNotificationCommand multiCanal = new CreerNotificationCommand(
+                    cmd.destinataireId(),
+                    cmd.destinataireRole(),
+                    cmd.categorie(),
+                    cmd.typeEvenement(),
+                    cmd.serviceSource(),
+                    cmd.titre(),
+                    cmd.message(),
+                    cmd.priorite(),
+                    cmd.referenceType(),
+                    cmd.referenceId(),
+                    cmd.eventId(),
+                    cmd.cleIdempotenceEvenement(),
+                    true,
+                    true,
+                    cmd.inclureWeb(),
+                    cmd.emailOverride(),
+                    cmd.telephoneOverride(),
+                    cmd.piecesJointes()
+            );
+            notificationService.creerEtDiffuser(multiCanal);
         }
     }
 

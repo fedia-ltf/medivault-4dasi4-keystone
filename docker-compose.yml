@@ -179,10 +179,7 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/user_db
       MEDIVAULT_KEYCLOAK_SERVERURL: http://keycloak:8080
       MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
-      # « mot de passe oublié » par WhatsApp : même passerelle OpenWA que soin-domicile (clé + session dans .env)
-      OPENWA_URL: http://openwa:2785
-      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
-      OPENWA_SESSION: ${OPENWA_SESSION:-}
+      # Les envois d'e-mails et WhatsApp (y compris mot de passe oublié) sont centralisés dans notification-service.
 
   dossier-service:
     <<: *microservice
@@ -215,8 +212,7 @@ services:
     environment:
       <<: *environnement
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ordonnance_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
-      MAIL_HOST: mailpit      # PDF des ordonnances envoyé aux patients (boîte de test : http://localhost:8025)
-      MAIL_PORT: "1025"
+      # L'envoi des PDF d'ordonnances par e-mail est centralisé dans notification-service.
 
   medicament-service:
     <<: *microservice
@@ -239,9 +235,7 @@ services:
     environment:
       <<: *environnement
       SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
-      OPENWA_URL: http://openwa:2785
-      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
-      OPENWA_SESSION: ${OPENWA_SESSION:-}
+      # Les envois WhatsApp (auto et manuel) sont centralisés dans notification-service.
     volumes:
       - soin-domicile-data:/app/soin-domicile-data
 
@@ -277,6 +271,23 @@ services:
       MEDIVAULT_SECURITY_JWKSETURI: http://keycloak:8080/realms/medivault/protocol/openid-connect/certs
       DATA_DIR: /app/notification-data
       SPRING_H2_CONSOLE_SETTINGS_WEBALLOWOTHERS: "true"
+      # Canaux e-mail centralisés : Brevo/Resend en priorité si BREVO_API_KEY + MAIL_EXPEDITEUR définis, sinon SMTP/Mailpit
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_EXPEDITEUR: ${MAIL_EXPEDITEUR:-}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-brevo}
+      MAIL_SMTP_ENABLED: ${MAIL_SMTP_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-MediVault <notifications@medivault.tn>}
+      # Canal WhatsApp centralisé : OpenWA (texte + PDF) en priorité, CallMeBot en secours optionnel
+      OPENWA_URL: http://openwa:2785
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_SESSION: ${OPENWA_SESSION:-}
+      CALLMEBOT_API_KEY: ${CALLMEBOT_API_KEY:-}
     volumes:
       - notification-data:/app/notification-data
 

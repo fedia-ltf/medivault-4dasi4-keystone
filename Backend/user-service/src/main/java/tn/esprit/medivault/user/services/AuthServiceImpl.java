@@ -6,12 +6,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import tn.esprit.medivault.user.clients.EmailApiClient;
-import tn.esprit.medivault.user.clients.WhatsAppApiClient;
 import tn.esprit.medivault.user.clients.KeycloakAdminClient;
+import tn.esprit.medivault.user.dto.ReinitialisationMotDePasseEvent;
 import tn.esprit.medivault.user.entities.JetonReinitialisation;
-import tn.esprit.medivault.user.exceptions.EmailIndisponibleException;
 import tn.esprit.medivault.user.exceptions.LienInvalideException;
+import tn.esprit.medivault.user.messaging.UserEventPublisher;
 import tn.esprit.medivault.user.repositories.JetonReinitialisationRepository;
 import tn.esprit.medivault.user.dto.AuthDtos.InscriptionRequest;
 import tn.esprit.medivault.user.dto.AuthDtos.LoginRequest;
@@ -52,8 +51,7 @@ public class AuthServiceImpl implements IAuthService {
     private final IUtilisateurService utilisateurService;
     private final ObjectMapper objectMapper;
     private final JetonReinitialisationRepository jetonRepository;
-    private final EmailApiClient emailApi;
-    private final WhatsAppApiClient whatsApp;
+    private final UserEventPublisher eventPublisher;
 
     /** Page où Keycloak renvoie la personne après avoir changé son mot de passe (flux Keycloak / Mailpit). */
     @Value("${medivault.auth.reset-redirect-uri:http://localhost:4200/login}")
@@ -122,40 +120,33 @@ public class AuthServiceImpl implements IAuthService {
         String courriel = normaliser(email);
         boolean veutWhatsApp = "WHATSAPP".equalsIgnoreCase(canal);
         utilisateurRepository.findByEmailIgnoreCase(courriel).ifPresent(compte -> {
-            // canal WhatsApp : le lien part au téléphone du compte (si WhatsApp est configuré et le compte a un numéro)
-            String numero = numeroInternational(compte.getTelephone());
-            if (veutWhatsApp && whatsApp.isActif() && compte.isActif() && numero != null) {
-                try {
-                    envoyerLienParWhatsApp(compte, numero);
-                    log.info("Lien de réinitialisation envoyé par WhatsApp à {}", courriel);
-                    return;
-                } catch (RuntimeException e) {
-                    log.warn("WhatsApp non envoyé à {} ({}) : repli sur l'e-mail", courriel, e.getMessage());
-                }
-            } else if (veutWhatsApp) {
-                log.warn("WhatsApp demandé pour {} mais impossible (non configuré, compte inactif ou sans numéro) : e-mail", courriel);
+            if (!compte.isActif()) {
+                return;
             }
+            String numero = numeroInternational(compte.getTelephone());
+            String canalEffectif = (veutWhatsApp && numero != null) ? "WHATSAPP" : "EMAIL";
             try {
-                if (emailApi.isActif()) {
-                    // API d'e-mail configurée : on envoie nous-mêmes un lien à usage unique, dans la vraie boîte mail
-                    if (compte.isActif()) {
-                        try {
-                            envoyerLienParApi(compte);
-                        } catch (EmailIndisponibleException e) {
-                            // le service d'e-mail refuse (compte non activé, adresse non autorisée en mode test…) :
-                            // repli sur Keycloak, dont l'e-mail est visible dans Mailpit, pour que la demande ne se perde pas
-                            log.warn("API d'e-mail indisponible pour {} ({}) : repli sur Keycloak / Mailpit", courriel, e.getMessage());
-                            keycloak.envoyerEmailReinitialisation(identifiantKeycloak(compte), urlRetourApresReinitialisation);
-                        }
-                    }
-                } else {
-                    // sinon : Keycloak envoie l'e-mail (visible dans Mailpit)
-                    keycloak.envoyerEmailReinitialisation(identifiantKeycloak(compte), urlRetourApresReinitialisation);
-                }
-                log.info("E-mail de réinitialisation envoyé à {}", courriel);
+                // Tout envoi (e-mail Brevo/Resend -> SMTP/Mailpit, ou WhatsApp OpenWA) passe par notification-service
+                String lien = creerLien(compte);
+                eventPublisher.publierReinitialisationMotDePasse(new ReinitialisationMotDePasseEvent(
+                        compte.getId(),
+                        compte.getEmail(),
+                        numero,
+                        compte.getPrenom(),
+                        canalEffectif,
+                        lien,
+                        dureeLienMinutes
+                ));
+                log.info("Demande de réinitialisation publiée vers notification-service pour {} (canal={})",
+                        courriel, canalEffectif);
             } catch (RuntimeException e) {
-                // on ne révèle rien à l'appelant (même réponse dans tous les cas) : on trace seulement l'échec
-                log.warn("E-mail de réinitialisation non envoyé à {} : {}", courriel, e.getMessage());
+                log.warn("Impossible de publier la réinitialisation pour {} ({}) : repli sur Keycloak / Mailpit",
+                        courriel, e.getMessage());
+                try {
+                    keycloak.envoyerEmailReinitialisation(identifiantKeycloak(compte), urlRetourApresReinitialisation);
+                } catch (RuntimeException ex) {
+                    log.warn("Échec du repli Keycloak pour {} : {}", courriel, ex.getMessage());
+                }
             }
         });
         return new MessageResponse(veutWhatsApp
@@ -201,19 +192,6 @@ public class AuthServiceImpl implements IAuthService {
 
     // ---------------------------------------------------------------- outils
 
-    /** Crée un lien à usage unique (seule son empreinte est gardée) et l'envoie par l'API d'e-mail. */
-    private void envoyerLienParApi(Utilisateur compte) {
-        String adresse = creerLien(compte);
-        String prenom = echapper(compte.getPrenom());
-        String html = "<div style=\"font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0a1a2a\">"
-                + "<h2>MediVault</h2><p>Bonjour " + prenom + ",</p>"
-                + "<p>Vous avez demandé à changer votre mot de passe. Ce lien est valable " + dureeLienMinutes + " minutes et ne sert qu'une fois.</p>"
-                + "<p><a href=\"" + adresse + "\" style=\"display:inline-block;padding:12px 22px;background:#0a1a2a;color:#fff;"
-                + "border-radius:10px;text-decoration:none\">Choisir un nouveau mot de passe</a></p>"
-                + "<p style=\"font-size:12px;color:#667\">Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe ne change pas.</p></div>";
-        emailApi.envoyer(compte.getEmail(), compte.getPrenom() + " " + compte.getNom(), "MediVault : nouveau mot de passe", html);
-    }
-
     /** Crée le lien à usage unique (seule son empreinte est gardée en base) et renvoie son adresse complète. */
     private String creerLien(Utilisateur compte) {
         byte[] octets = new byte[32];
@@ -223,12 +201,6 @@ public class AuthServiceImpl implements IAuthService {
         jetonRepository.save(JetonReinitialisation.builder().empreinte(empreinte(lien)).utilisateurId(compte.getId())
                 .expiration(Instant.now().plus(dureeLienMinutes, ChronoUnit.MINUTES)).build());
         return urlPageReinitialisation + "?token=" + lien;
-    }
-
-    private void envoyerLienParWhatsApp(Utilisateur compte, String numero) {
-        String adresse = creerLien(compte);
-        whatsApp.envoyer(numero, "MediVault : bonjour " + compte.getPrenom() + ", pour choisir un nouveau mot de passe ouvrez ce lien ("
-                + dureeLienMinutes + " minutes, usage unique) : " + adresse + "\nSi ce n'est pas vous, ignorez ce message.");
     }
 
     /** « 22 123 456 » -> « +21622123456 » (8 chiffres = numéro tunisien) ; « +33 6 12… » est gardé ; null si inutilisable. */

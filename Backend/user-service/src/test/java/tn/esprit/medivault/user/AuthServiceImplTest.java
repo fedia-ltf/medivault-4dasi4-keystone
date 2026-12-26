@@ -8,12 +8,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import tn.esprit.medivault.user.clients.EmailApiClient;
-import tn.esprit.medivault.user.clients.WhatsAppApiClient;
 import tn.esprit.medivault.user.clients.KeycloakAdminClient;
+import tn.esprit.medivault.user.dto.ReinitialisationMotDePasseEvent;
 import tn.esprit.medivault.user.entities.JetonReinitialisation;
-import tn.esprit.medivault.user.exceptions.EmailIndisponibleException;
 import tn.esprit.medivault.user.exceptions.LienInvalideException;
+import tn.esprit.medivault.user.messaging.UserEventPublisher;
 import tn.esprit.medivault.user.repositories.JetonReinitialisationRepository;
 import java.time.Instant;
 import tn.esprit.medivault.user.dto.AuthDtos.InscriptionRequest;
@@ -58,15 +57,13 @@ class AuthServiceImplTest {
     @Mock
     private JetonReinitialisationRepository jetons;
     @Mock
-    private EmailApiClient emailApi;
-    @Mock
-    private WhatsAppApiClient whatsApp;
+    private UserEventPublisher eventPublisher;
 
     private AuthServiceImpl service;
 
     @BeforeEach
     void preparer() {
-        service = new AuthServiceImpl(keycloak, repository, utilisateurService, new ObjectMapper(), jetons, emailApi, whatsApp);
+        service = new AuthServiceImpl(keycloak, repository, utilisateurService, new ObjectMapper(), jetons, eventPublisher);
         ReflectionTestUtils.setField(service, "urlRetourApresReinitialisation", "http://localhost:4200/login");
     }
 
@@ -181,12 +178,17 @@ class AuthServiceImplTest {
     // ---------------------------------------------------------------- mot de passe oublié
 
     @Test
-    void motDePasseOublie_compteExistant_envoieLEmail() {
+    void motDePasseOublie_compteExistant_publieEvenementVersNotificationService() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, "kc-1")));
 
         MessageResponse reponse = service.motDePasseOublie(" AHMED@test.tn ");
 
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
+        ArgumentCaptor<ReinitialisationMotDePasseEvent> cap = ArgumentCaptor.forClass(ReinitialisationMotDePasseEvent.class);
+        verify(eventPublisher).publierReinitialisationMotDePasse(cap.capture());
+        assertThat(cap.getValue().email()).isEqualTo("ahmed@test.tn");
+        assertThat(cap.getValue().canal()).isEqualTo("EMAIL");
+        assertThat(cap.getValue().lienReinitialisation()).contains("reinitialiser-mot-de-passe?token=");
+        verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
         assertThat(reponse.message()).contains("Si un compte existe");
     }
 
@@ -196,6 +198,7 @@ class AuthServiceImplTest {
 
         MessageResponse reponse = service.motDePasseOublie("inconnu@test.tn");
 
+        verify(eventPublisher, never()).publierReinitialisationMotDePasse(any());
         verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
         assertThat(reponse.message()).contains("Si un compte existe");
     }
@@ -203,6 +206,8 @@ class AuthServiceImplTest {
     @Test
     void motDePasseOublie_echecDEnvoi_neRevelePasLeCompte() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, "kc-1")));
+        org.mockito.Mockito.doThrow(new RuntimeException("RabbitMQ indisponible"))
+                .when(eventPublisher).publierReinitialisationMotDePasse(any());
         org.mockito.Mockito.doThrow(new KeycloakIndisponibleException("smtp", null))
                 .when(keycloak).envoyerEmailReinitialisation(anyString(), anyString());
 
@@ -212,8 +217,10 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void motDePasseOublie_sansIdentifiantKeycloak_leCherchePaEmail() {
+    void motDePasseOublie_echecPublicationRabbit_replieSurKeycloak() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, null)));
+        org.mockito.Mockito.doThrow(new RuntimeException("RabbitMQ indisponible"))
+                .when(eventPublisher).publierReinitialisationMotDePasse(any());
         when(keycloak.trouverIdParEmail("ahmed@test.tn")).thenReturn("kc-trouve");
 
         service.motDePasseOublie("ahmed@test.tn");
@@ -221,49 +228,31 @@ class AuthServiceImplTest {
         verify(keycloak).envoyerEmailReinitialisation("kc-trouve", "http://localhost:4200/login");
     }
 
-    // ---------------------------------------------------------------- mot de passe oublié par l'API d'e-mail
-
     @Test
-    void motDePasseOublie_apiActive_envoieUnLienAUsageUniqueSansPasserParKeycloak() {
-        when(emailApi.isActif()).thenReturn(true);
+    void motDePasseOublie_compteExistant_stockeSeulementEmpreinteSha256() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, "kc-1")));
 
         service.motDePasseOublie("ahmed@test.tn");
 
         ArgumentCaptor<JetonReinitialisation> sauve = ArgumentCaptor.forClass(JetonReinitialisation.class);
         verify(jetons).save(sauve.capture());
-        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
-        verify(emailApi).envoyer(eq("ahmed@test.tn"), anyString(), anyString(), html.capture());
-        // le lien est dans l'e-mail, mais la base ne garde que son empreinte SHA-256 (64 caractères), jamais le lien
-        String lien = html.getValue().replaceAll("(?s).*reinitialiser-mot-de-passe\\?token=([A-Za-z0-9_-]+).*", "$1");
-        assertThat(lien).hasSizeGreaterThan(30);
-        assertThat(sauve.getValue().getEmpreinte()).hasSize(64).doesNotContain(lien);
+        ArgumentCaptor<ReinitialisationMotDePasseEvent> cap = ArgumentCaptor.forClass(ReinitialisationMotDePasseEvent.class);
+        verify(eventPublisher).publierReinitialisationMotDePasse(cap.capture());
+        String token = cap.getValue().lienReinitialisation()
+                .replaceAll(".*reinitialiser-mot-de-passe\\?token=([A-Za-z0-9_-]+).*", "$1");
+        assertThat(token).hasSizeGreaterThan(30);
+        assertThat(sauve.getValue().getEmpreinte()).hasSize(64).doesNotContain(token);
         assertThat(sauve.getValue().getExpiration()).isAfter(Instant.now().plusSeconds(25 * 60));
-        verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
     }
 
     @Test
-    void motDePasseOublie_apiActive_compteDesactive_rienEnvoye() {
-        when(emailApi.isActif()).thenReturn(true);
+    void motDePasseOublie_compteDesactive_rienEnvoye() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(false, "kc-1")));
 
         service.motDePasseOublie("ahmed@test.tn");
 
-        verify(emailApi, never()).envoyer(anyString(), anyString(), anyString(), anyString());
-    }
-
-    @Test
-    void motDePasseOublie_apiActive_echecDEnvoi_replieSurKeycloakSansRevelerLeCompte() {
-        when(emailApi.isActif()).thenReturn(true);
-        when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patient(true, "kc-1")));
-        org.mockito.Mockito.doThrow(new EmailIndisponibleException("refusé", null))
-                .when(emailApi).envoyer(anyString(), anyString(), anyString(), anyString());
-
-        MessageResponse reponse = service.motDePasseOublie("ahmed@test.tn");
-
-        assertThat(reponse.message()).contains("Si un compte existe");
-        // l'API refuse : la demande ne se perd pas, Keycloak envoie l'e-mail (visible dans Mailpit)
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
+        verify(eventPublisher, never()).publierReinitialisationMotDePasse(any());
+        verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
     }
 
     // ---------------------------------------------------------------- mot de passe oublié par WhatsApp
@@ -275,51 +264,29 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void whatsApp_envoieLeLienAuNumeroInternationalSansPasserParEmail() {
-        when(whatsApp.isActif()).thenReturn(true);
+    void whatsApp_publieEvenementCanalWhatsAppAvecNumeroInternational() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patientAvecTelephone("22 123 456")));
 
         MessageResponse reponse = service.motDePasseOublie("ahmed@test.tn", "whatsapp");
 
-        ArgumentCaptor<String> texte = ArgumentCaptor.forClass(String.class);
-        verify(whatsApp).envoyer(eq("+21622123456"), texte.capture());
-        assertThat(texte.getValue()).contains("reinitialiser-mot-de-passe?token=");
+        ArgumentCaptor<ReinitialisationMotDePasseEvent> cap = ArgumentCaptor.forClass(ReinitialisationMotDePasseEvent.class);
+        verify(eventPublisher).publierReinitialisationMotDePasse(cap.capture());
+        assertThat(cap.getValue().canal()).isEqualTo("WHATSAPP");
+        assertThat(cap.getValue().telephone()).isEqualTo("+21622123456");
+        assertThat(cap.getValue().lienReinitialisation()).contains("reinitialiser-mot-de-passe?token=");
         verify(jetons).save(any(JetonReinitialisation.class));
-        verify(emailApi, never()).envoyer(anyString(), anyString(), anyString(), anyString());
-        verify(keycloak, never()).envoyerEmailReinitialisation(anyString(), anyString());
         assertThat(reponse.message()).contains("message");
     }
 
     @Test
-    void whatsApp_compteSansNumero_replieSurLEmail() {
-        when(whatsApp.isActif()).thenReturn(true);
+    void whatsApp_compteSansNumero_basculeSurCanalEmail() {
         when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patientAvecTelephone(null)));
 
         service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
 
-        verify(whatsApp, never()).envoyer(anyString(), anyString());
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
-    }
-
-    @Test
-    void whatsApp_nonConfigure_replieSurLEmail() {
-        when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patientAvecTelephone("22123456")));
-
-        service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
-
-        verify(whatsApp, never()).envoyer(anyString(), anyString());
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
-    }
-
-    @Test
-    void whatsApp_refuseParOpenWa_replieSurLEmail() {
-        when(whatsApp.isActif()).thenReturn(true);
-        when(repository.findByEmailIgnoreCase("ahmed@test.tn")).thenReturn(Optional.of(patientAvecTelephone("22123456")));
-        org.mockito.Mockito.doThrow(new EmailIndisponibleException("refusé", null)).when(whatsApp).envoyer(anyString(), anyString());
-
-        service.motDePasseOublie("ahmed@test.tn", "WHATSAPP");
-
-        verify(keycloak).envoyerEmailReinitialisation("kc-1", "http://localhost:4200/login");
+        ArgumentCaptor<ReinitialisationMotDePasseEvent> cap = ArgumentCaptor.forClass(ReinitialisationMotDePasseEvent.class);
+        verify(eventPublisher).publierReinitialisationMotDePasse(cap.capture());
+        assertThat(cap.getValue().canal()).isEqualTo("EMAIL");
     }
 
     @Test

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  AcceptationRequest, RapportRequest, RechercheVisites, StatistiquesSoin, StatutVisite, Visite, VisiteRequest, WhatsAppMessage, parametres
+  AcceptationRequest, RapportRequest, RechercheVisites, StatistiquesSoin, StatutVisite, Visite, VisiteRequest, parametres
 } from '../models/visite.model';
 
 // Tous les appels HTTP vers /api/visites du soin-domicile-service passent par ce service
@@ -31,9 +31,12 @@ export class SoinService {
     return this.http.post<Visite>(this.url, r);
   }
 
-  /** Message WhatsApp (texte + lien wa.me) pour l'infirmier affecté à la visite. */
-  whatsapp(id: number): Observable<WhatsAppMessage> {
-    return this.http.get<WhatsAppMessage>(`${this.url}/${id}/whatsapp`);
+  /** Envoi manuel WhatsApp (+ fiche PDF) centralisé dans notification-service. */
+  whatsapp(id: number): Observable<{ visiteId: number; envoye: boolean; fournisseur: string; cible: string | null; message: string }> {
+    return this.http.post<{ visiteId: number; envoye: boolean; fournisseur: string; cible: string | null; message: string }>(
+      `/api/notifications/whatsapp/visite/${id}`,
+      {}
+    );
   }
 
   /** Fiche de soin PDF de la visite (celle envoyée à l'infirmier sur WhatsApp). */

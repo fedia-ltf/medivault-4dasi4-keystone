@@ -225,29 +225,32 @@ export class EspacePharmacien implements OnInit {
     const v = this.enAffectation();
     const i = this.infirmierChoisi;
     if (!v || !i) return;
-    // L'onglet WhatsApp est ouvert pendant le clic (sinon le navigateur bloque la popup), puis rempli après la réponse
-    const fenetre = i.telephone ? window.open('', '_blank') : null;
     this.soin.accepter(v.id, { pharmacienId: this.pharmacienId, infirmierId: i.id }).subscribe({
-      next: r => {
+      next: () => {
         this.enAffectation.set(null);
-        if (r.whatsappEnvoye) {
-          fenetre?.close();                       // déjà envoyé automatiquement par le backend
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). Message WhatsApp envoyé à ${i.nomComplet}.`);
-        } else if (fenetre) {
-          this.ouvrirDansWhatsApp(r.id, fenetre); // WhatsApp s'ouvre avec le message prêt : il reste à cliquer sur Envoyer
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). WhatsApp est ouvert avec le message pour ${i.nomComplet} : cliquez sur Envoyer.`);
-        } else {
-          this.succes(`Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (le patient est prévenu dans son espace). ${i.nomComplet} n'a pas de numéro : pas de message WhatsApp.`);
-        }
+        this.succes(
+          i.telephone
+            ? `Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId}. Les notifications (web, e-mail, WhatsApp) sont prises en charge par notification-service.`
+            : `Soin confirmé : ${i.nomComplet} se rend chez ${v.patientId} (notification centralisée déclenchée ; aucun numéro WhatsApp pour l'infirmier).`
+        );
         this.charger();
       },
-      error: e => { fenetre?.close(); this.afficherErreur(e); }
+      error: e => this.afficherErreur(e)
     });
   }
 
-  /** Ouvre WhatsApp vers l'infirmier affecté, avec les infos du patient et du soin déjà écrites. */
+  /** Déclenche l'envoi WhatsApp (+ fiche PDF) vers l'infirmier exclusivement via notification-service. */
   protected envoyerWhatsApp(v: Visite): void {
-    this.ouvrirDansWhatsApp(v.id, window.open('', '_blank'));   // ouverte pendant le clic : sinon la popup est bloquée
+    this.soin.whatsapp(v.id).subscribe({
+      next: res => {
+        if (res.envoye) {
+          this.succes(res.message);
+        } else {
+          this.erreur.set(res.message);
+        }
+      },
+      error: e => this.afficherErreur(e)
+    });
   }
 
   /** Fiche de soin PDF (la même que celle envoyée à l'infirmier), ouverte dans un nouvel onglet. */
@@ -259,13 +262,6 @@ export class EspacePharmacien implements OnInit {
         if (fenetre) fenetre.location.href = url; else window.open(url, '_blank');
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
-      error: e => { fenetre?.close(); this.afficherErreur(e); }
-    });
-  }
-
-  private ouvrirDansWhatsApp(visiteId: number, fenetre: Window | null): void {
-    this.soin.whatsapp(visiteId).subscribe({
-      next: m => { if (fenetre) fenetre.location.href = m.lien; else window.location.href = m.lien; },
       error: e => { fenetre?.close(); this.afficherErreur(e); }
     });
   }

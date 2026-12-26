@@ -8,7 +8,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.context.ApplicationEventPublisher;
 import tn.esprit.medivault.ordonnance.clients.DossierClient;
 import tn.esprit.medivault.ordonnance.clients.DossierClientFallbackFactory;
 import tn.esprit.medivault.ordonnance.dto.AllergieResponseDTO;
@@ -39,7 +38,6 @@ class OrdonnanceCreationTest {
     @Mock private OrdonnanceRepository repository;
     @Mock private DossierClient dossierClient;
     @Mock private RabbitTemplate rabbitTemplate;
-    @Mock private ApplicationEventPublisher evenements;
     @Mock private tn.esprit.medivault.ordonnance.clients.RendezvousClient rendezvousClient;
     @InjectMocks private OrdonnanceService service;
 

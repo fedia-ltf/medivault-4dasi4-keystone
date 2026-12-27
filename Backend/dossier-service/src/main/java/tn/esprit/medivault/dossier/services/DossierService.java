@@ -15,6 +15,8 @@ import tn.esprit.medivault.dossier.exceptions.AccesRefuseException;
 import tn.esprit.medivault.dossier.exceptions.DossierNotFoundException;
 import tn.esprit.medivault.dossier.exceptions.RequeteInvalideException;
 import tn.esprit.medivault.dossier.messaging.DossierEventPublisher;
+import tn.esprit.medivault.dossier.messaging.events.AccesAccordeEvent;
+import tn.esprit.medivault.dossier.messaging.events.AccesRetireEvent;
 import tn.esprit.medivault.dossier.messaging.events.ConsultationAjouteeEvent;
 import tn.esprit.medivault.dossier.repositories.AccesDossierRepository;
 import tn.esprit.medivault.dossier.repositories.ConsultationRepository;
@@ -127,7 +129,7 @@ public class DossierService {
 
         if (!acces) {
             throw new AccesRefuseException(
-                    "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
+                    "Le médecin n'a pas d'accès actif au dossier");
         }
 
         // Appel synchrone (OpenFeign) vers rendezvous-service : la consultation doit correspondre
@@ -178,7 +180,7 @@ public class DossierService {
 
         if (!acces) {
             throw new AccesRefuseException(
-                    "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
+                    "Le médecin n'a pas d'accès actif au dossier");
         }
 
         if (!consultation.getMedecinId().equals(req.medecinId())) {
@@ -212,7 +214,7 @@ public class DossierService {
 
         if (!acces) {
             throw new AccesRefuseException(
-                    "Le médecin " + medecinId + " n'a pas d'accès actif au dossier " + dossierId);
+                    "Le médecin n'a pas d'accès actif au dossier");
         }
 
         if (!consultation.getMedecinId().equals(medecinId)) {
@@ -237,7 +239,7 @@ public class DossierService {
         if (!accesDossierRepository.existsByDossierIdAndProfessionnelIdAndStatut(
                 dossierId, req.medecinId(), StatutAcces.ACTIF)) {
             throw new AccesRefuseException(
-                    "Le médecin " + req.medecinId() + " n'a pas d'accès actif au dossier " + dossierId);
+                    "Le médecin n'a pas d'accès actif au dossier");
         }
         if (req.groupeSanguin() != null) dossier.setGroupeSanguin(req.groupeSanguin());
         if (req.allergies() != null) {
@@ -326,6 +328,9 @@ public class DossierService {
                     .build();
             accesDossierRepository.save(nouvelAcces);
         }
+
+        // Événement publié : le patient est informé que ce professionnel a accès à son dossier.
+        eventPublisher.publierAccesAccorde(new AccesAccordeEvent(patientId, professionnelId, LocalDateTime.now()));
     }
 
     @Transactional
@@ -336,6 +341,8 @@ public class DossierService {
                         acces.setStatut(StatutAcces.RETIRE);
                         acces.setDateRetrait(LocalDateTime.now());
                         accesDossierRepository.save(acces);
+                        // Événement publié : le patient est informé que l'accès de ce professionnel est retiré.
+                        eventPublisher.publierAccesRetire(new AccesRetireEvent(patientId, professionnelId, LocalDateTime.now()));
                     });
         });
     }

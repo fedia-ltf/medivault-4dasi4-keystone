@@ -90,6 +90,13 @@ export class DossiersPage {
   /** Patient choisi dans le formulaire « Nouvelle consultation » (parmi les patients du médecin) */
   protected readonly patientConsultation = signal<string>('');
   protected readonly nomsPatients = signal<Record<string, string>>({});
+  /** Patients dont le nom, le prénom ou l'identifiant contient la saisie (liste affichée sous le champ). */
+  protected readonly resultatsRecherche = computed(() => {
+    const q = this.patientIdSaisi().trim().toLowerCase();
+    if (!q) return [] as string[];
+    const noms = this.nomsPatients();
+    return this.tousPatients().filter(id => (noms[id] ?? '').toLowerCase().includes(q) || id.toLowerCase().includes(q));
+  });
   protected readonly initiales = initiales;
 
   // ---------- Médecin connecté ----------
@@ -275,12 +282,31 @@ export class DossiersPage {
 
   protected changerPatient() {
     if (this.auth.role() === 'PATIENT') return;          // un patient ne peut pas ouvrir le dossier d'un autre
-    const nouveau = this.patientIdSaisi().trim();
+    const saisie = this.patientIdSaisi().trim();
+    if (!saisie) return;
+    const nouveau = this.resoudrePatient(saisie);
     if (nouveau && nouveau !== this.patientId()) {
       this.patientId.set(nouveau);
       this.reinitialiserFiltres();
       this.charger();
     }
+  }
+
+  /** Accepte un identifiant, un nom ou un prénom (parmi « Tous les patients »). */
+  private resoudrePatient(saisie: string): string | null {
+    const liste = this.tousPatients();
+    if (!liste.length) return saisie;                    // rôle sans liste : identifiant tel quel
+    if (liste.includes(saisie)) return saisie;           // identifiant exact
+    const q = saisie.toLowerCase();
+    const noms = this.nomsPatients();
+    const candidats = liste.filter(id => (noms[id] ?? '').toLowerCase().includes(q));
+    if (candidats.length === 1) return candidats[0];
+    if (candidats.length > 1) {
+      this.afficherToast('Plusieurs patients correspondent : cliquez sur un nom dans la liste');
+      return null;
+    }
+    this.afficherToast('Aucun patient ne correspond à cette saisie');
+    return null;
   }
 
   protected reinitialiserPatientDefaut() {
